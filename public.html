@@ -1,0 +1,3058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Alert System - Working Version</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="alert-priorities.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+            color: white;
+            overflow: hidden;
+            height: 100vh;
+            font-weight: 400;
+            line-height: 1.6;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 400px;
+            background: linear-gradient(180deg, #1a1a1a 0%, #2a2a2a 100%);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .sidebar-controls {
+            padding: 20px 25px;
+            background: linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .refresh-btn {
+            background: linear-gradient(135deg, #007bff 0%, #0056b3 100%);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            width: 100%;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .refresh-btn:hover {
+            background: linear-gradient(135deg, #0056b3 0%, #004085 100%);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 123, 255, 0.4);
+        }
+
+        .refresh-btn:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0, 123, 255, 0.3);
+        }
+
+        .refresh-btn:disabled {
+            background: linear-gradient(135deg, #555 0%, #444 100%);
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .alerts-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0;
+        }
+
+        .alert-item {
+            background: linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            margin: 12px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(10px);
+        }
+
+        .alert-item.new-alert {
+            animation: newAlertFlash 2s ease-in-out;
+        }
+
+        @keyframes newAlertFlash {
+            0% {
+                background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+                border-color: #ff6b35;
+                box-shadow: 0 0 20px rgba(255, 107, 53, 0.6);
+                transform: scale(1.05);
+            }
+            25% {
+                background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+                border-color: #ff6b35;
+                box-shadow: 0 0 30px rgba(255, 107, 53, 0.8);
+                transform: scale(1.1);
+            }
+            50% {
+                background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+                border-color: #ff6b35;
+                box-shadow: 0 0 25px rgba(255, 107, 53, 0.7);
+                transform: scale(1.08);
+            }
+            100% {
+                background: linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%);
+                border-color: rgba(255, 255, 255, 0.1);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+                transform: scale(1);
+            }
+        }
+
+        .alert-item:hover {
+            background: linear-gradient(135deg, #3a3a3a 0%, #4a4a4a 100%);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+        }
+
+        .alert-item.selected {
+            background: linear-gradient(135deg, #007bff 0%, #0056b3 100%);
+            border-color: rgba(255, 255, 255, 0.3);
+            box-shadow: 0 4px 16px rgba(0, 123, 255, 0.4);
+        }
+
+        .alert-title {
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+            color: inherit;
+            letter-spacing: 0.3px;
+            line-height: 1.3;
+        }
+
+        .alert-counties {
+            color: #ccc;
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+            font-weight: 500;
+            opacity: 0.9;
+        }
+
+        .alert-description {
+            color: #ddd;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            margin-bottom: 12px;
+            opacity: 0.9;
+        }
+
+        .alert-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: #999;
+            font-weight: 500;
+            opacity: 0.8;
+        }
+
+        .alert-hazards {
+            font-size: 0.85rem;
+            color: #ffd93d;
+            margin-bottom: 10px;
+            font-weight: 600;
+            background: rgba(255, 217, 61, 0.1);
+            padding: 8px 12px;
+            border-radius: 6px;
+            border-left: 3px solid #ffd93d;
+        }
+
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+        }
+
+        .main-header {
+            background: linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 100%);
+            padding: 25px 30px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .alert-title {
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: #fff;
+            letter-spacing: 0.5px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: #ccc;
+            font-size: 1.8rem;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 50%;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .close-btn:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.1);
+            transform: scale(1.1);
+        }
+
+        .main-body {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .details-panel {
+            width: 300px;
+            background: linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 100%);
+            padding: 25px;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            overflow-y: auto;
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.2);
+        }
+
+        .detail-section {
+            margin-bottom: 25px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .detail-section h3 {
+            color: #ffd93d;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+        }
+
+        .detail-section p {
+            color: #ccc;
+            margin: 0 0 8px 0;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            opacity: 0.9;
+        }
+
+        .map-container {
+            flex: 1;
+            background: #000;
+        }
+
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+
+        .spinner {
+            border: 4px solid #333;
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .no-alert-selected {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            color: #666;
+            font-size: 1.3rem;
+            font-weight: 500;
+            opacity: 0.7;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .status-indicator {
+            background: linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%);
+            padding: 15px 25px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.9rem;
+            color: #ccc;
+            font-weight: 500;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .status-success { color: #28a745; }
+        .status-warning { color: #ffc107; }
+        .status-error { color: #dc3545; }
+
+        .hazards-box {
+            background: linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%);
+            padding: 20px 25px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .cycle-filter {
+            background: linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%);
+            padding: 20px 25px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .last-refreshed {
+            background: #2a2a2a;
+            padding: 10px 20px;
+            border-bottom: 1px solid #333;
+            font-size: 0.9rem;
+            color: #ffd93d;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        /* Alert type colors */
+        .tornado-emergency { border-left: 4px solid #d71ad0; }
+        .pds-tornado-warning { border-left: 4px solid #ff0000; }
+        .confirmed-tornado-warning { border-left: 4px solid #ff0000; }
+        .radar-indicated-tornado-warning { border-left: 4px solid #ff0000; }
+        .tornado-warning { border-left: 4px solid #ff0000; }
+        
+        .pds-severe-thunderstorm-warning { border-left: 4px solid #ff9800; }
+        .considerable-severe-thunderstorm-warning { border-left: 4px solid #ff9800; }
+        .severe-thunderstorm-warning { border-left: 4px solid #ff9800; }
+        
+        .flash-flood-warning { border-left: 4px solid #4caf50; }
+        .flash-flood-emergency { border-left: 4px solid #4caf50; }
+        
+        .tornado-watch { border-left: 4px solid #d9544d; }
+        .severe-thunderstorm-watch { border-left: 4px solid #ffeb3b; }
+        
+        .winter-storm-warning { border-left: 4px solid #ba68c8; }
+        .hurricane-warning { border-left: 4px solid #1976d2; }
+        .tropical-storm-warning { border-left: 4px solid #1976d2; }
+        .extreme-wind-warning { border-left: 4px solid #ff9800; }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #1a1a1a;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #444;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #666;
+        }
+
+        /* Testing section layout */
+        .test-section {
+            display: none; /* toggled via JS */
+            flex-direction: column;
+            height: 100vh;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+        }
+
+        .test-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 25px 30px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            background: linear-gradient(135deg, #1a1a1a 0%, #2a2a2a 100%);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .test-content {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .test-controls {
+            width: 360px;
+            background: linear-gradient(180deg, #1a1a1a 0%, #2a2a2a 100%);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px 25px;
+            overflow-y: auto;
+        }
+
+        .test-main {
+            flex: 1;
+            padding: 20px 25px;
+            overflow: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-screen" id="loadingScreen">
+        <div class="spinner"></div>
+    </div>
+
+    <div class="app-container">
+        <div class="sidebar">
+            <div class="status-indicator" id="statusIndicator">
+                <span id="statusText">Initializing...</span>
+            </div>
+            
+            <div class="sidebar-controls">
+                <button class="refresh-btn" id="refreshBtn" onclick="refreshAlerts()">
+                    🔄 Refresh Alerts
+                </button>
+                <button class="refresh-btn" style="margin-top: 10px; background: #ff6b35;" onclick="showIntensityScore()">
+                    📊 Intensity Score View
+                </button>
+                <button class="refresh-btn" id="cycleBtn" style="margin-top: 10px; background: #9c27b0;" onclick="toggleAlertCycle()">
+                    🔄 Alert Cycle
+                </button>
+                <button class="refresh-btn" style="margin-top: 10px; background: #6c757d;" onclick="openTestSection()">
+                    🧪 Testing
+                </button>
+            </div>
+            
+            <div class="hazards-box" id="hazardsBox" style="display: none;">
+                <h3 style="color: #ffd93d; margin-bottom: 10px; font-size: 1rem;">Current Hazards</h3>
+                <div id="hazardsContent" style="color: #ccc; font-size: 0.9rem; line-height: 1.4;">
+                    <!-- Hazards will be populated here -->
+                </div>
+            </div>
+            
+            <div class="cycle-filter" id="cycleFilter" style="display: none;">
+                <h3 style="color: #ffd93d; margin-bottom: 10px; font-size: 1rem;">Cycle Filter</h3>
+                <select id="cycleFilterSelect" style="width: 100%; padding: 8px; background: #1a1a1a; color: white; border: 1px solid #333; border-radius: 4px; font-size: 0.9rem;" onchange="updateCycleFilter()">
+                    <option value="">All Alert Types (by priority)</option>
+                    <option value="priority">By Priority Only</option>
+                    <option value="tornado warning">Tornado Warnings</option>
+                    <option value="severe thunderstorm warning">Severe Thunderstorm Warnings</option>
+                    <option value="flash flood warning">Flash Flood Warnings</option>
+                    <option value="tornado watch">Tornado Watches</option>
+                    <option value="severe thunderstorm watch">Severe Thunderstorm Watches</option>
+                    <option value="winter">Winter Weather Alerts</option>
+                    <option value="tropical">Tropical Alerts</option>
+                </select>
+            </div>
+
+            
+            
+            <div class="last-refreshed" id="lastRefreshed">
+                Last Refreshed: Loading...
+            </div>
+            
+            <div class="alerts-list" id="alertsList">
+                <!-- Alerts will be populated here -->
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="main-header">
+                <h1 class="alert-title" id="mainTitle">Weather Alert System</h1>
+                <button class="close-btn" onclick="closeAlert()">×</button>
+            </div>
+            
+            <div class="main-body">
+                <div class="details-panel" id="detailsPanel">
+                    <div class="no-alert-selected">
+                        Select an alert to view details
+                    </div>
+                </div>
+                
+                <div class="map-container" id="mapContainer">
+                    <div class="no-alert-selected">
+                        Map will appear here when an alert is selected
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Testing Section (separate from main app) -->
+    <div class="test-section" id="testSection" style="display: none;">
+        <div class="test-header">
+            <h1 class="alert-title" style="font-size: 1.8rem;">Testing Tools</h1>
+            <div>
+                <button class="refresh-btn" style="background:#28a745; margin-right: 10px;" onclick="testAPI()">🧪 Test API</button>
+                <button class="refresh-btn" style="background:#007bff;" onclick="closeTestSection()">← Back to App</button>
+            </div>
+        </div>
+        <div class="test-content">
+            <div class="test-controls">
+                <div class="detail-section" style="margin-bottom: 15px;">
+                    <h3>Test Alerts</h3>
+                    <p style="color:#ccc; margin-bottom:10px;">Create and manage test alerts without cluttering the main UI.</p>
+                </div>
+                <div class="test-panel" id="testPanel">
+                    <h3 style="color: #ffd93d; margin-bottom: 10px; font-size: 1rem;">Create Test Alert</h3>
+                    <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
+                        <select id="testEvent" style="width: 100%; padding: 8px; background: #1a1a1a; color: white; border: 1px solid #333; border-radius: 4px; font-size: 0.9rem;">
+                            <option value="Tornado Warning">Tornado Warning</option>
+                            <option value="PDS Tornado Warning">PDS Tornado Warning</option>
+                             <option value="Tornado Emergency">Tornado Emergency</option>
+                            <option value="Confirmed Tornado Warning">Confirmed Tornado Warning</option>
+                            <option value="Severe Thunderstorm Warning">Severe Thunderstorm Warning</option>
+                            <option value="Considerable Severe Thunderstorm Warning">Considerable Severe Thunderstorm Warning</option>
+                            <option value="PDS Severe Thunderstorm Warning">PDS Severe Thunderstorm Warning</option>
+                            <option value="Flash Flood Warning">Flash Flood Warning</option>
+                            <option value="Considerable Flash Flood Warning">Considerable Flash Flood Warning</option>
+                            <option value="Flash Flood Emergency">Flash Flood Emergency</option>
+                            <option value="Winter Storm Warning">Winter Storm Warning</option>
+                            <option value="Blizzard Warning">Blizzard Warning</option>
+                            <option value="Tropical Storm Warning">Tropical Storm Warning</option>
+                            <option value="Hurricane Warning">Hurricane Warning</option>
+                        </select>
+                        <input id="testCounties" placeholder="Test County A; Test County B" style="width: 100%; padding: 8px; background: #1a1a1a; color: white; border: 1px solid #333; border-radius: 4px; font-size: 0.9rem;" />
+                        <div style="display:flex; gap:8px;">
+                            <button class="refresh-btn" style="background:#28a745;" onclick="startTestDraw()">🖊️ Draw Polygon</button>
+                            <button class="refresh-btn" style="background:#007bff;" onclick="issueTestAlert()">➕ Add Test Alert</button>
+                            <button class="refresh-btn" style="background:#6c757d;" onclick="clearTestAlerts()">🗑️ Clear</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="test-main">
+                <div id="testMapContainer" style="height: 100%; width: 100%; background: #000; border: 1px solid #333; border-radius: 8px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let allAlerts = [];
+        let selectedAlert = null;
+        let map = null;
+        let alertLayer = null;
+        let cycleInterval = null;
+        let currentCycleIndex = 0;
+        let isCycleMode = false;
+        let currentCycleFilter = '';
+        let filteredAlerts = [];
+        let lastAlertIds = new Set(); // Track previous alert IDs for new alert detection
+        let refreshInterval = null; // For faster refresh cycles
+        let isInitialLoad = true; // Track if this is the first load to prevent initial alerts
+        // Test alerts & drawing
+        let testAlerts = [];
+        let isTestDrawMode = false;
+        let testDrawPoints = [];
+        let testDrawLayer = null;
+        let testGeometry = null;
+        let testMap = null;
+        let oisHistory = []; // Track OIS history for graphing
+        let forceOISOnNextUpdate = false; // Force add to OIS history after manual refresh
+
+        // Population weighting for OIS
+        const DEFAULT_POP_PER_COUNTY = 50000; // Fallback estimate per county when population is unknown
+
+        function extractPopulationFromText(text) {
+            if (!text || typeof text !== 'string') return 0;
+            const match = String(text).match(/population\s*[:\-]?\s*([0-9][0-9,\s]*)/i);
+            if (match && match[1]) {
+                const digits = match[1].replace(/[^0-9]/g, '');
+                const n = parseInt(digits, 10);
+                return Number.isFinite(n) ? n : 0;
+            }
+            return 0;
+        }
+
+        function estimatePopulationByCounties(counties) {
+            const count = Array.isArray(counties) ? counties.length : 0;
+            return Math.max(count, 1) * DEFAULT_POP_PER_COUNTY;
+        }
+
+        function getEstimatedPopulation(description, counties) {
+            const fromText = extractPopulationFromText(description || '');
+            if (fromText && fromText > 0) return fromText;
+            return estimatePopulationByCounties(counties);
+        }
+
+        function getPopulationWeight(population) {
+            if (!population || population <= 0) return 0;
+            const weight = Math.max(0, Math.log10(population) - 4) * 2; // ~+2 at 100k, ~+4 at 1M, cap 10
+            return Math.min(10, Math.round(weight * 100) / 100);
+        }
+
+        function getAlertOIS(alert) {
+            const base = alert && Number(alert.priority) ? Number(alert.priority) : 0;
+            if (base === 0) return 0; // keep exclusions
+            const pop = (alert && typeof alert.estimatedPopulation === 'number')
+                ? alert.estimatedPopulation
+                : getEstimatedPopulation(alert ? alert.description : '', alert ? alert.counties : []);
+            const popWeight = getPopulationWeight(pop);
+            return base + popWeight;
+        }
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Weather Alert System initializing...');
+            updateStatus('Initializing...', 'info');
+            
+            // Set initial refresh time
+            updateLastRefreshed();
+            
+            // Try to load real alerts first
+            loadAlerts();
+            
+            // Set up faster auto-refresh every 15 seconds for lower latency
+            refreshInterval = setInterval(loadAlerts, 15000);
+
+            // Update OIS history every 5 minutes
+            setInterval(() => updateOISHistory(false), 5 * 60 * 1000);
+
+            // Initialize map click handlers for test drawing lazily when needed
+        });
+
+        async function loadAlerts() {
+            try {
+                updateStatus('Loading alerts...', 'info');
+                console.log('Attempting to load real alerts...');
+                
+                const response = await fetch('https://api.weather.gov/alerts/active', {
+                    headers: {
+                        'Accept': 'application/geo+json',
+                        'User-Agent': 'WeatherAlertSystem/1.0'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log(`Loaded ${data.features ? data.features.length : 0} real alerts`);
+                    
+                    if (data.features && data.features.length > 0) {
+                        processRealAlerts(data.features);
+                        updateStatus(`Loaded ${data.features.length} real alerts`, 'success');
+                    } else {
+                        console.log('No real alerts found, using sample data');
+                        loadSampleAlerts();
+                        updateStatus('No active alerts - showing sample data', 'warning');
+                    }
+                } else {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+            } catch (error) {
+                console.error('Failed to load real alerts:', error);
+                loadSampleAlerts();
+                updateStatus(`Using sample data (${error.message})`, 'warning');
+            } finally {
+                hideLoading();
+                updateLastRefreshed();
+            }
+        }
+
+        function processRealAlerts(features) {
+            try {
+                // First, process all alerts normally
+                let processedAlerts = features.map(feature => {
+                    try {
+                        const props = feature.properties || {};
+                        const countiesArr = props.areaDesc ? props.areaDesc.split(';').map(area => area.trim()) : ['Unknown Area'];
+                        return {
+                            id: feature.id || `alert-${Date.now()}-${Math.random()}`,
+                            event: props.event || 'Unknown Alert',
+                            headline: props.headline || props.event || 'Unknown Alert',
+                            description: props.description || 'No description available',
+                            severity: props.severity || 'Unknown',
+                            urgency: props.urgency || 'Unknown',
+                            certainty: props.certainty || 'Unknown',
+                            effective: new Date(props.effective || Date.now()),
+                            expires: new Date(props.expires || Date.now() + 3600000),
+                            areas: props.areaDesc || 'Unknown Area',
+                            counties: countiesArr,
+                            geometry: feature.geometry,
+                            color: getAlertColor(props.event, props.description),
+                            priority: getAlertPriority(props.event, props.description, props.parameters || {}),
+                            estimatedPopulation: getEstimatedPopulation(props.description, countiesArr),
+                            // Add fields for merging
+                            originalId: feature.id,
+                            sent: props.sent || new Date().toISOString(),
+                            messageType: props.messageType || 'Alert',
+                            parameters: props.parameters || {}
+                        };
+                    } catch (alertError) {
+                        console.error('Error processing individual alert:', alertError);
+                        return null;
+                    }
+                }).filter(alert => {
+                    if (!alert) return false;
+                    // Filter out test messages with null safety
+                    const eventLower = (alert.event || '').toLowerCase();
+                    const descLower = (alert.description || '').toLowerCase();
+                    return !eventLower.includes('test') && !descLower.includes('test');
+                });
+                
+                // Now merge similar alerts that are likely the same alert split across areas
+                const newAlerts = mergeSimilarAlerts(processedAlerts);
+                
+                // Check for new alerts and apply flash animation
+                const newAlertIds = new Set(newAlerts.map(alert => alert.id));
+                const newAlertsFound = newAlerts.filter(alert => !lastAlertIds.has(alert.id));
+                
+                // Filter for popup: only Tornado Warnings (all), Severe Thunderstorm Warnings (all), Flash Flood Warnings (all)
+                const filteredNewAlerts = newAlertsFound.filter(alert => {
+                    const eventLower = (alert.event || '').toLowerCase();
+                    const descLower = (alert.description || '').toLowerCase();
+                    
+                    const isAllowedPopup = (
+                        eventLower.includes('tornado warning') ||
+                        eventLower.includes('severe thunderstorm warning') ||
+                        eventLower.includes('flash flood')
+                    );
+                    if (!isAllowedPopup) return false;
+                    
+                    // Check if this is an upgrade (e.g., from radar indicated to confirmed tornado)
+                    const isUpgrade = checkForUpgrade(alert);
+                    
+                    // Only show alerts for new alerts or upgrades, not regular updates
+                    return isUpgrade || !isUpdate(alert);
+                });
+                
+                if (filteredNewAlerts.length > 0 && !isInitialLoad) {
+                    console.log(`🚨 ${filteredNewAlerts.length} new weather alerts detected!`);
+                    updateStatus(`${filteredNewAlerts.length} new weather alerts detected!`, 'success');
+                    
+                    // Show notification for new alerts
+                    showNewAlertNotification(filteredNewAlerts);
+                }
+                
+                // Mark initial load as complete after first successful load
+                if (isInitialLoad) {
+                    isInitialLoad = false;
+                }
+                
+                // Update the global alerts array
+                allAlerts = newAlerts;
+                
+                // Update the last alert IDs set
+                lastAlertIds = newAlertIds;
+                
+                // Update OIS history
+                updateOISHistory(forceOISOnNextUpdate);
+                forceOISOnNextUpdate = false;
+                
+                displayAlerts();
+            } catch (error) {
+                console.error('Error processing alerts:', error);
+                loadSampleAlerts();
+                updateStatus('Error processing alerts - using sample data', 'error');
+            }
+        }
+
+        function loadSampleAlerts() {
+            console.log('Loading sample alerts...');
+            
+            allAlerts = [
+                {
+                    id: 'sample-1',
+                    event: 'Severe Thunderstorm Warning',
+                    headline: 'Severe Thunderstorm Warning for Central County',
+                    description: 'Severe thunderstorms capable of producing quarter to golf ball size hail and damaging winds in excess of 60 mph are expected. These storms will be capable of producing large hail and damaging winds. A tornado is possible with these storms.',
+                    severity: 'Severe',
+                    urgency: 'Immediate',
+                    certainty: 'Likely',
+                    effective: new Date(),
+                    expires: new Date(Date.now() + 3600000),
+                    areas: 'Central County, State',
+                    counties: ['Central County, State'],
+                    color: 'severe-thunderstorm-warning',
+                    geometry: null
+                },
+                {
+                    id: 'sample-2',
+                    event: 'Flash Flood Warning',
+                    headline: 'Flash Flood Warning for River Valley',
+                    description: 'Flash flooding is occurring or is imminent. Excessive rainfall over the warned area will cause flash flooding of small creeks and streams, urban areas, highways, streets and underpasses as well as other poor drainage and low-lying areas.',
+                    severity: 'Severe',
+                    urgency: 'Immediate',
+                    certainty: 'Likely',
+                    effective: new Date(),
+                    expires: new Date(Date.now() + 3600000),
+                    areas: 'River Valley, State',
+                    counties: ['River Valley, State'],
+                    color: 'flash-flood-warning',
+                    geometry: null
+                },
+                {
+                    id: 'sample-3',
+                    event: 'Tornado Warning',
+                    headline: 'Tornado Warning for Eastern County',
+                    description: 'A tornado warning means that a tornado has been sighted or indicated by weather radar. Take shelter immediately. Flying debris will be dangerous to those caught without shelter. Mobile homes will be damaged or destroyed. Damage to roofs, windows, and vehicles will occur. Tree damage is likely. Hail up to 2.5 inches possible.',
+                    severity: 'Extreme',
+                    urgency: 'Immediate',
+                    certainty: 'Likely',
+                    effective: new Date(),
+                    expires: new Date(Date.now() + 1800000),
+                    areas: 'Eastern County, State',
+                    counties: ['Eastern County, State'],
+                    color: 'tornado-warning',
+                    geometry: null
+                },
+                {
+                    id: 'sample-4',
+                    event: 'PDS Severe Thunderstorm Warning',
+                    headline: 'PDS Severe Thunderstorm Warning for Western County',
+                    description: 'This is a Particularly Dangerous Situation. Severe thunderstorms capable of producing destructive wind gusts to 85 mph and hail up to 3.0 inches in diameter are expected. These storms will be capable of producing destructive winds and very large hail.',
+                    severity: 'Severe',
+                    urgency: 'Immediate',
+                    certainty: 'Likely',
+                    effective: new Date(),
+                    expires: new Date(Date.now() + 3600000),
+                    areas: 'Western County, State',
+                    counties: ['Western County, State'],
+                    color: 'severe-thunderstorm-warning',
+                    geometry: null
+                },
+                {
+                    id: 'sample-5',
+                    event: 'Tornado Warning',
+                    headline: 'Tornado Warning for Northern County',
+                    description: 'Radar indicated tornado warning. A severe thunderstorm capable of producing a tornado was located over Northern County. Take shelter immediately. Hail up to 1.5 inches possible.',
+                    severity: 'Extreme',
+                    urgency: 'Immediate',
+                    certainty: 'Likely',
+                    effective: new Date(),
+                    expires: new Date(Date.now() + 1800000),
+                    areas: 'Northern County, State',
+                    counties: ['Northern County, State'],
+                    color: 'tornado-warning',
+                    geometry: null
+                }
+            ];
+            // Recompute priorities dynamically to match current alert-priorities mapping
+            allAlerts = allAlerts.map(a => ({
+                ...a,
+                priority: getAlertPriority(a.event, a.description, a.parameters || {}),
+                estimatedPopulation: getEstimatedPopulation(a.description, a.counties)
+            }));
+            
+            displayAlerts();
+        }
+
+        function displayAlerts() {
+            const alertsList = document.getElementById('alertsList');
+            
+            if (allAlerts.length === 0) {
+                alertsList.innerHTML = '<div style="padding: 20px; text-align: center; color: #666;">No alerts found</div>';
+                return;
+            }
+            
+            // Mix real alerts and test alerts, then sort by priority
+            const combined = [...allAlerts, ...testAlerts];
+            const sortedAlerts = combined.sort((a, b) => (b.priority || 0) - (a.priority || 0));
+            
+            const alertsHTML = sortedAlerts.map(alert => {
+                // Get the display title with subcategories
+                let displayTitle = alert.event;
+                
+                // For tornado warnings, check for specific types
+                if (alert.event.toLowerCase().includes('tornado warning')) {
+                    const descLower = alert.description.toLowerCase();
+                    if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                        displayTitle = 'PDS Tornado Warning';
+                    } else if (descLower.includes('tornado observed') || descLower.includes('confirmed tornado')) {
+                        displayTitle = 'Confirmed Tornado Warning';
+                    } else if (descLower.includes('radar indicated tornado') || descLower.includes('radar indicated rotation')) {
+                        displayTitle = 'Radar Indicated Tornado Warning';
+                    }
+                }
+                
+                // For severe thunderstorm warnings, check for specific types
+                if (alert.event.toLowerCase().includes('severe thunderstorm warning')) {
+                    const descLower = alert.description.toLowerCase();
+                    
+                    // Check for PDS first
+                    if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                        displayTitle = 'PDS Severe Thunderstorm Warning';
+                    } else {
+                        // Parse wind speeds - be more specific about wind gusts
+                        let maxWindSpeed = 0;
+                        
+                        // Look specifically for wind gust speeds
+                        const windGustMatch = descLower.match(/(\d+)\s*(?:mph|miles per hour|miles\/hour).*gust/g);
+                        if (windGustMatch) {
+                            const windSpeeds = windGustMatch.map(match => {
+                                const numMatch = match.match(/(\d+)/);
+                                return numMatch ? parseInt(numMatch[1]) : 0;
+                            }).filter(speed => speed > 0);
+                            if (windSpeeds.length > 0) {
+                                maxWindSpeed = Math.max(...windSpeeds);
+                            }
+                        }
+                        
+                        // If no wind gusts found, look for "wind gusts to X mph" pattern
+                        if (maxWindSpeed === 0) {
+                            const windGustToMatch = descLower.match(/wind gusts? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                            if (windGustToMatch) {
+                                maxWindSpeed = parseInt(windGustToMatch[1]);
+                            }
+                        }
+                        
+                        // If still no wind gusts, look for "damaging winds to X mph" pattern
+                        if (maxWindSpeed === 0) {
+                            const damagingWindMatch = descLower.match(/damaging winds? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                            if (damagingWindMatch) {
+                                maxWindSpeed = parseInt(damagingWindMatch[1]);
+                            }
+                        }
+                        
+                        // Enhanced hail size extraction
+                        let maxHailSize = 0;
+                        
+                        // Pattern 1: "Up to .75" or "Up to 1.5" format - but only if it's clearly about hail
+                        const upToMatch = descLower.match(/hail.*up to (\d*\.?\d+)/i);
+                        if (upToMatch) {
+                            const size = parseFloat(upToMatch[1]);
+                            if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                                maxHailSize = Math.max(maxHailSize, size);
+                            }
+                        }
+                        
+                        // Pattern 2: "hail up to X inches" format
+                        const hailUpToMatch = descLower.match(/hail up to (\d*\.?\d+)\s*(?:inch|inches|in)/i);
+                        if (hailUpToMatch) {
+                            const size = parseFloat(hailUpToMatch[1]);
+                            if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                                maxHailSize = Math.max(maxHailSize, size);
+                            }
+                        }
+                        
+                        // Pattern 3: "X inch hail" or "X inches" format
+                        const hailMatch = descLower.match(/(\d*\.?\d+)\s*(?:inch|inches|in)/g);
+                        if (hailMatch) {
+                            const hailSizes = hailMatch.map(match => {
+                                const numMatch = match.match(/(\d*\.?\d+)/);
+                                return numMatch ? parseFloat(numMatch[1]) : 0;
+                            }).filter(size => size > 0 && size <= 10); // Sanity check: hail shouldn't be > 10 inches
+                            if (hailSizes.length > 0) {
+                                maxHailSize = Math.max(maxHailSize, Math.max(...hailSizes));
+                            }
+                        }
+                        
+                        // Pattern 4: "quarter size", "golf ball size", etc.
+                        const sizeDescriptions = {
+                            'pea': 0.25,
+                            'marble': 0.5,
+                            'dime': 0.75,
+                            'penny': 0.75,
+                            'nickel': 0.88,
+                            'quarter': 1.0,
+                            'half dollar': 1.25,
+                            'walnut': 1.5,
+                            'ping pong': 1.5,
+                            'golf ball': 1.75,
+                            'hen egg': 2.0,
+                            'tennis ball': 2.5,
+                            'baseball': 2.75,
+                            'softball': 4.0,
+                            'grapefruit': 4.5
+                        };
+                        
+                        for (const [description, size] of Object.entries(sizeDescriptions)) {
+                            if (descLower.includes(description)) {
+                                maxHailSize = Math.max(maxHailSize, size);
+                            }
+                        }
+                        
+                        if (maxWindSpeed >= 80 || maxHailSize >= 2.75) {
+                            displayTitle = 'Destructive Severe Thunderstorm Warning';
+                        } else if (maxWindSpeed >= 70 || maxHailSize >= 1.75) {
+                            displayTitle = 'Considerable Severe Thunderstorm Warning';
+                        }
+                    }
+                }
+                
+                // For flash flood warnings, check for emergency/considerable
+                if (alert.event.toLowerCase().includes('flash flood')) {
+                    const descLower = alert.description.toLowerCase();
+                    const eventLower = alert.event.toLowerCase();
+                    if (eventLower.includes('emergency') || descLower.includes('flash flood emergency') || descLower.includes('emergency')) {
+                        displayTitle = 'Flash Flood Emergency';
+                    } else if (descLower.includes('considerable')) {
+                        displayTitle = 'Considerable Flash Flood Warning';
+                    } else {
+                        displayTitle = 'Flash Flood Warning';
+                    }
+                }
+                
+                // Get the CSS class for styling
+                const cssClass = getAlertCSSClass(alert.event, alert.description);
+                
+                // Extract hazards for all alert types
+                let hazardInfo = '';
+                
+                // For watches, extract NWS hazards
+                if (alert.event.toLowerCase().includes('watch')) {
+                    const hazards = extractHazards(alert.description);
+                    if (hazards.length > 0) {
+                        hazardInfo = `
+                            <div class="alert-hazards">
+                                <strong>Hazards:</strong> ${hazards.join(', ')}
+                            </div>
+                        `;
+                    }
+                }
+                
+                // For tornado warnings and severe thunderstorm warnings, extract wind/hail/tornado info
+                if (alert.event.toLowerCase().includes('tornado warning') || alert.event.toLowerCase().includes('severe thunderstorm warning')) {
+                    const hazards = extractWarningHazards(alert.description, alert.event, alert.parameters);
+                    if (hazards.length > 0) {
+                        hazardInfo = `
+                            <div class="alert-hazards">
+                                <strong>Hazards:</strong> ${hazards.join(', ')}
+                            </div>
+                        `;
+                    }
+                }
+                
+                // Add merge indicator if this alert was merged
+                const mergeIndicator = alert.mergedFrom ? `<div style="color: #ffd93d; font-size: 0.8rem; margin-bottom: 5px;">📋 Merged from ${alert.mergedFrom} alerts</div>` : '';
+                
+                // Check if this is a new alert for animation, but only for desired categories
+                const isNewAlert = !lastAlertIds.has(alert.id);
+                const eventLowerAnim = (alert.event || '').toLowerCase();
+                const allowAnim = (
+                    eventLowerAnim.includes('tornado warning') ||
+                    eventLowerAnim.includes('severe thunderstorm warning') ||
+                    eventLowerAnim.includes('flash flood')
+                );
+                const newAlertClass = (isNewAlert && allowAnim) ? 'new-alert' : '';
+                
+                return `
+                    <div class="alert-item ${cssClass} ${newAlertClass}" onclick="selectAlert('${alert.id}')" style="border-left-color: ${alert.color}; background-color: ${alert.color}20;">
+                        <div class="alert-title" style="color: ${alert.color};">${displayTitle}</div>
+                        ${mergeIndicator}
+                        <div class="alert-counties">${alert.counties.join(', ')}</div>
+                        ${hazardInfo}
+                        <div class="alert-description">${alert.description.substring(0, 150)}${alert.description.length > 150 ? '...' : ''}</div>
+                        <div class="alert-meta">
+                            <span>Expires: ${formatTime(alert.expires)}</span>
+                            <span>Priority: ${alert.priority === 0 ? '0 (No OIS)' : alert.priority}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            alertsList.innerHTML = alertsHTML;
+            
+            // Update hazards box
+            updateHazardsBox();
+            
+            // Remove new-alert class after animation completes
+            setTimeout(() => {
+                document.querySelectorAll('.alert-item.new-alert').forEach(item => {
+                    item.classList.remove('new-alert');
+                });
+            }, 2000);
+        }
+
+        function updateHazardsBox() {
+            const hazardsBox = document.getElementById('hazardsBox');
+            const hazardsContent = document.getElementById('hazardsContent');
+            
+            if (allAlerts.length === 0) {
+                hazardsBox.style.display = 'none';
+                return;
+            }
+            
+            // Collect all hazards by type (deduplicate by hazard type only)
+            const hazardsByType = new Map(); // Map to store hazard type -> all locations
+            
+            allAlerts.forEach(alert => {
+                // For watches, extract NWS hazards
+                if (alert.event.toLowerCase().includes('watch')) {
+                    const hazards = extractHazards(alert.description);
+                    hazards.forEach(hazard => {
+                        const location = alert.counties.join(', ');
+                        if (hazardsByType.has(hazard)) {
+                            // Add this location to existing hazard
+                            hazardsByType.get(hazard).add(location);
+                        } else {
+                            // Create new hazard entry
+                            hazardsByType.set(hazard, new Set([location]));
+                        }
+                    });
+                }
+                
+                // For tornado warnings and severe thunderstorm warnings, extract wind/hail/tornado info
+                if (alert.event.toLowerCase().includes('tornado warning') || alert.event.toLowerCase().includes('severe thunderstorm warning')) {
+                    const hazards = extractWarningHazards(alert.description, alert.event, alert.parameters);
+                    hazards.forEach(hazard => {
+                        const location = alert.counties.join(', ');
+                        if (hazardsByType.has(hazard)) {
+                            // Add this location to existing hazard
+                            hazardsByType.get(hazard).add(location);
+                        } else {
+                            // Create new hazard entry
+                            hazardsByType.set(hazard, new Set([location]));
+                        }
+                    });
+                }
+            });
+            
+            // Convert to display format
+            const hazardsDisplay = [];
+            hazardsByType.forEach((locations, hazard) => {
+                const allLocations = Array.from(locations).join('; ');
+                hazardsDisplay.push(`${hazard} - ${allLocations}`);
+            });
+            
+            if (hazardsDisplay.length > 0) {
+                hazardsContent.innerHTML = hazardsDisplay.join('<br>');
+                hazardsBox.style.display = 'block';
+            } else {
+                hazardsBox.style.display = 'none';
+            }
+        }
+
+        function updateLastRefreshed() {
+            const lastRefreshed = document.getElementById('lastRefreshed');
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            });
+            lastRefreshed.textContent = `Last Refreshed: ${timeString}`;
+            console.log('Updated last refreshed time:', timeString);
+        }
+
+        function selectAlert(alertId) {
+            const alert = [...allAlerts, ...testAlerts].find(a => a.id === alertId);
+            if (!alert) return;
+            
+            selectedAlert = alert;
+            
+            // Update UI
+            document.querySelectorAll('.alert-item').forEach(item => item.classList.remove('selected'));
+            event.target.closest('.alert-item').classList.add('selected');
+            
+            // Get the display title with subcategories (using the same logic as displayAlerts)
+            let displayTitle = alert.event;
+            
+            // For tornado warnings, check for specific types
+            if (alert.event.toLowerCase().includes('tornado warning')) {
+                const descLower = alert.description.toLowerCase();
+                if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                    displayTitle = 'PDS Tornado Warning';
+                } else if (descLower.includes('tornado observed') || descLower.includes('confirmed tornado')) {
+                    displayTitle = 'Confirmed Tornado Warning';
+                } else if (descLower.includes('radar indicated tornado') || descLower.includes('radar indicated rotation')) {
+                    displayTitle = 'Radar Indicated Tornado Warning';
+                }
+            }
+            
+            // For severe thunderstorm warnings, check for specific types
+            if (alert.event.toLowerCase().includes('severe thunderstorm warning')) {
+                const descLower = alert.description.toLowerCase();
+                
+                // Check for PDS first
+                if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                    displayTitle = 'PDS Severe Thunderstorm Warning';
+                } else {
+                    // Parse wind speeds - be more specific about wind gusts
+                    let maxWindSpeed = 0;
+                    
+                    // Look specifically for wind gust speeds
+                    const windGustMatch = descLower.match(/(\d+)\s*(?:mph|miles per hour|miles\/hour).*gust/g);
+                    if (windGustMatch) {
+                        const windSpeeds = windGustMatch.map(match => {
+                            const numMatch = match.match(/(\d+)/);
+                            return numMatch ? parseInt(numMatch[1]) : 0;
+                        }).filter(speed => speed > 0);
+                        if (windSpeeds.length > 0) {
+                            maxWindSpeed = Math.max(...windSpeeds);
+                        }
+                    }
+                    
+                    // If no wind gusts found, look for "wind gusts to X mph" pattern
+                    if (maxWindSpeed === 0) {
+                        const windGustToMatch = descLower.match(/wind gusts? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                        if (windGustToMatch) {
+                            maxWindSpeed = parseInt(windGustToMatch[1]);
+                        }
+                    }
+                    
+                    // If still no wind gusts, look for "damaging winds to X mph" pattern
+                    if (maxWindSpeed === 0) {
+                        const damagingWindMatch = descLower.match(/damaging winds? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                        if (damagingWindMatch) {
+                            maxWindSpeed = parseInt(damagingWindMatch[1]);
+                        }
+                    }
+                    
+                    // Enhanced hail size extraction
+                    let maxHailSize = 0;
+                    
+                    // Pattern 1: "Up to .75" or "Up to 1.5" format - but only if it's clearly about hail
+                    const upToMatch = descLower.match(/hail.*up to (\d*\.?\d+)/i);
+                    if (upToMatch) {
+                        const size = parseFloat(upToMatch[1]);
+                        if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                            maxHailSize = Math.max(maxHailSize, size);
+                        }
+                    }
+                    
+                    // Pattern 2: "hail up to X inches" format
+                    const hailUpToMatch = descLower.match(/hail up to (\d*\.?\d+)\s*(?:inch|inches|in)/i);
+                    if (hailUpToMatch) {
+                        const size = parseFloat(hailUpToMatch[1]);
+                        if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                            maxHailSize = Math.max(maxHailSize, size);
+                        }
+                    }
+                    
+                    // Pattern 3: "X inch hail" or "X inches" format
+                    const hailMatch = descLower.match(/(\d*\.?\d+)\s*(?:inch|inches|in)/g);
+                    if (hailMatch) {
+                        const hailSizes = hailMatch.map(match => {
+                            const numMatch = match.match(/(\d*\.?\d+)/);
+                            return numMatch ? parseFloat(numMatch[1]) : 0;
+                        }).filter(size => size > 0 && size <= 10); // Sanity check: hail shouldn't be > 10 inches
+                        if (hailSizes.length > 0) {
+                            maxHailSize = Math.max(maxHailSize, Math.max(...hailSizes));
+                        }
+                    }
+                    
+                    // Pattern 4: "quarter size", "golf ball size", etc.
+                    const sizeDescriptions = {
+                        'pea': 0.25,
+                        'marble': 0.5,
+                        'dime': 0.75,
+                        'penny': 0.75,
+                        'nickel': 0.88,
+                        'quarter': 1.0,
+                        'half dollar': 1.25,
+                        'walnut': 1.5,
+                        'ping pong': 1.5,
+                        'golf ball': 1.75,
+                        'hen egg': 2.0,
+                        'tennis ball': 2.5,
+                        'baseball': 2.75,
+                        'softball': 4.0,
+                        'grapefruit': 4.5
+                    };
+                    
+                    for (const [description, size] of Object.entries(sizeDescriptions)) {
+                        if (descLower.includes(description)) {
+                            maxHailSize = Math.max(maxHailSize, size);
+                        }
+                    }
+                    
+                    if (maxWindSpeed >= 80 || maxHailSize >= 2.75) {
+                        displayTitle = 'Destructive Severe Thunderstorm Warning';
+                    } else if (maxWindSpeed >= 70 || maxHailSize >= 1.75) {
+                        displayTitle = 'Considerable Severe Thunderstorm Warning';
+                    }
+                }
+            }
+            
+            // Update main title with subcategory and color
+            const mainTitle = document.getElementById('mainTitle');
+            mainTitle.textContent = displayTitle;
+            mainTitle.style.color = alert.color;
+            
+            // Update details panel
+            updateDetailsPanel(alert);
+            
+            // Update map
+            updateMap(alert);
+        }
+
+        function updateDetailsPanel(alert) {
+            const detailsPanel = document.getElementById('detailsPanel');
+            
+            // Extract hazards for display
+            let hazardsText = 'None specified';
+            
+            // For watches, extract NWS hazards
+            if (alert.event.toLowerCase().includes('watch')) {
+                const hazards = extractHazards(alert.description);
+                if (hazards.length > 0) {
+                    hazardsText = hazards.join(', ');
+                }
+            }
+            
+            // For tornado warnings and severe thunderstorm warnings, extract wind/hail/tornado info
+            if (alert.event.toLowerCase().includes('tornado warning') || alert.event.toLowerCase().includes('severe thunderstorm warning')) {
+                const hazards = extractWarningHazards(alert.description, alert.event, alert.parameters);
+                if (hazards.length > 0) {
+                    hazardsText = hazards.join(', ');
+                }
+            }
+            
+            detailsPanel.innerHTML = `
+                <div class="detail-section">
+                    <h3>Alert Information</h3>
+                    <p><strong>Event:</strong> ${alert.event}</p>
+                    <p><strong>Severity:</strong> ${alert.severity}</p>
+                    <p><strong>Urgency:</strong> ${alert.urgency}</p>
+                    <p><strong>Certainty:</strong> ${alert.certainty}</p>
+                    ${alert.mergedFrom ? `<p><strong>Merged From:</strong> ${alert.mergedFrom} separate alerts</p>` : ''}
+                </div>
+                
+                <div class="detail-section">
+                    <h3>Hazards</h3>
+                    <p><strong>Primary Threats:</strong> ${hazardsText}</p>
+                </div>
+                
+                <div class="detail-section">
+                    <h3>Timing</h3>
+                    <p><strong>Effective:</strong> ${formatTime(alert.effective)}</p>
+                    <p><strong>Expires:</strong> ${formatTime(alert.expires)}</p>
+                </div>
+                
+                <div class="detail-section">
+                    <h3>Affected Areas</h3>
+                    <p>${alert.counties.join(', ')}</p>
+                </div>
+                
+                <div class="detail-section">
+                    <h3>Description</h3>
+                    <p>${alert.description}</p>
+                </div>
+            `;
+        }
+
+        function updateMap(alert) {
+            const mapContainer = document.getElementById('mapContainer');
+            
+            if (!map) {
+                // Initialize map
+                map = L.map(mapContainer).setView([39.8283, -98.5795], 4);
+                
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                    subdomains: 'abcd',
+                    maxZoom: 18
+                }).addTo(map);
+
+                // Attach test draw handlers if user activates drawing later
+                // Handlers are bound in startTestDraw()
+            }
+            
+            // Clear existing alert layer
+            if (alertLayer) {
+                map.removeLayer(alertLayer);
+            }
+            
+            // Add alert polygon if geometry exists
+            if (alert.geometry || testGeometry) {
+                const isFlashFloodEmergency = (() => {
+                    const ev = (alert.event || '').toLowerCase();
+                    const desc = (alert.description || '').toLowerCase();
+                    return ev.includes('flash flood') && (ev.includes('emergency') || desc.includes('flash flood emergency') || desc.includes('emergency'));
+                })();
+
+                const baseColor = getAlertColor(alert.event, alert.description);
+
+                const styleObj = isFlashFloodEmergency
+                    ? {
+                        color: '#000000',
+                        dashArray: '6,6',
+                        weight: 2.5,
+                        opacity: 0.9,
+                        fillColor: '#4caf50',
+                        fillOpacity: 0.35
+                    }
+                    : {
+                        color: baseColor,
+                        weight: 2,
+                        opacity: 0.8,
+                        fillOpacity: 0.3
+                    };
+
+                const geometryToUse = alert.geometry ? alert.geometry : testGeometry;
+                alertLayer = L.geoJSON(geometryToUse, { style: styleObj }).addTo(map);
+                
+                // Zoom to alert bounds
+                const bounds = alertLayer.getBounds();
+                map.fitBounds(bounds, { padding: [50, 50] });
+            } else {
+                // Show a marker for the general area
+                const center = [39.8283, -98.5795]; // Default to US center
+                alertLayer = L.marker(center).addTo(map);
+                map.setView(center, 6);
+            }
+        }
+
+        function getAlertColor(event, description = '') {
+            // Add null safety
+            if (!event) return '#bac8c8';
+            
+            const eventLower = event.toLowerCase();
+            const descLower = (description || '').toLowerCase();
+            
+            // Tornado Emergency
+            if (eventLower.includes('tornado emergency')) return '#d71ad0';
+            
+            // Tornado Warnings (all types)
+            if (eventLower.includes('tornado warning')) return '#ff0000';
+            
+            // Severe Thunderstorm Warnings (all types)
+            if (eventLower.includes('severe thunderstorm warning')) return '#ff9800';
+            
+            // Tornado Watch
+            if (eventLower.includes('tornado watch')) return '#d9544d';
+            
+            // Severe Thunderstorm Watch
+            if (eventLower.includes('severe thunderstorm watch')) return '#ffeb3b';
+            
+            // Flash Flood Warning (all types)
+            if (eventLower.includes('flash flood warning') || eventLower.includes('flash flood emergency')) return '#4caf50';
+            
+            // Winter Weather Alerts (all types)
+            if (eventLower.includes('winter') || eventLower.includes('snow') || eventLower.includes('ice') || eventLower.includes('blizzard') || eventLower.includes('freeze') || eventLower.includes('frost')) return '#ba68c8';
+            
+            // Tropical Alerts
+            if (eventLower.includes('tropical') || eventLower.includes('hurricane') || eventLower.includes('typhoon')) return '#1976d2';
+            
+            // Special Weather Statement
+            if (eventLower.includes('special weather statement')) return '#bac8c8';
+            
+            return '#bac8c8'; // Default to Special Weather Statement color
+        }
+
+        function mergeSimilarAlerts(alerts) {
+            const mergedAlerts = [];
+            const processedIds = new Set();
+            
+            for (let i = 0; i < alerts.length; i++) {
+                if (processedIds.has(alerts[i].originalId)) continue;
+                
+                const currentAlert = alerts[i];
+                const similarAlerts = [currentAlert];
+                
+                // Look for similar alerts (same event, description, timing, etc.)
+                for (let j = i + 1; j < alerts.length; j++) {
+                    const compareAlert = alerts[j];
+                    
+                    if (processedIds.has(compareAlert.originalId)) continue;
+                    
+                    // Check if these are the same alert split across areas
+                    if (areAlertsSimilar(currentAlert, compareAlert)) {
+                        similarAlerts.push(compareAlert);
+                        processedIds.add(compareAlert.originalId);
+                    }
+                }
+                
+                if (similarAlerts.length > 1) {
+                    // Merge multiple similar alerts into one
+                    const mergedAlert = mergeAlertGroup(similarAlerts);
+                    mergedAlerts.push(mergedAlert);
+                    console.log(`✅ Merged ${similarAlerts.length} similar alerts: ${currentAlert.event} for ${mergedAlert.counties.length} areas`);
+                    console.log(`   Areas: ${mergedAlert.counties.slice(0, 3).join(', ')}${mergedAlert.counties.length > 3 ? '...' : ''}`);
+                } else {
+                    // Single alert, no merging needed
+                    mergedAlerts.push(currentAlert);
+                }
+                
+                processedIds.add(currentAlert.originalId);
+            }
+            
+            const mergeStats = {
+                original: alerts.length,
+                merged: mergedAlerts.length,
+                reduction: alerts.length - mergedAlerts.length
+            };
+            
+            console.log(`📊 Merge Statistics: ${mergeStats.original} → ${mergeStats.merged} (reduced by ${mergeStats.reduction})`);
+            
+            // Update status to show merge info
+            if (mergeStats.reduction > 0) {
+                updateStatus(`Loaded ${mergeStats.merged} alerts (merged ${mergeStats.reduction} duplicates)`, 'success');
+            }
+            
+            return mergedAlerts;
+        }
+        
+        function areAlertsSimilar(alert1, alert2) {
+            // Must have same event type
+            if (alert1.event !== alert2.event) return false;
+            
+            // For certain alert types, be more lenient with merging
+            const eventLower = alert1.event.toLowerCase();
+            const isWatchOrStatement = eventLower.includes('watch') || 
+                                     eventLower.includes('statement') ||
+                                     eventLower.includes('advisory') ||
+                                     eventLower.includes('outlook') ||
+                                     eventLower.includes('heat') ||
+                                     eventLower.includes('hurricane') ||
+                                     eventLower.includes('tropical') ||
+                                     eventLower.includes('wind') ||
+                                     eventLower.includes('winter') ||
+                                     eventLower.includes('cold') ||
+                                     eventLower.includes('flood');
+            
+            if (isWatchOrStatement) {
+                // For watches/statements, be more lenient - only require:
+                // 1. Same event type
+                // 2. Same severity, urgency, certainty
+                // 3. Same effective time (within 2 minutes)
+                // 4. Same expires time (within 2 minutes)
+                // 5. Sent within 10 minutes of each other
+                
+                if (alert1.severity !== alert2.severity) return false;
+                if (alert1.urgency !== alert2.urgency) return false;
+                if (alert1.certainty !== alert2.certainty) return false;
+                
+                const effectiveDiff = Math.abs(alert1.effective.getTime() - alert2.effective.getTime());
+                const expiresDiff = Math.abs(alert1.expires.getTime() - alert2.expires.getTime());
+                if (effectiveDiff > 120000 || expiresDiff > 120000) return false; // 2 minutes tolerance
+                
+                const sent1 = new Date(alert1.sent);
+                const sent2 = new Date(alert2.sent);
+                const sentDiff = Math.abs(sent1.getTime() - sent2.getTime());
+                if (sentDiff > 600000) return false; // 10 minutes tolerance
+                
+                return true;
+            } else {
+                // For warnings and other alerts, use stricter criteria
+                // Must have same description (indicating same alert content)
+                if (alert1.description !== alert2.description) return false;
+                
+                // Must have same severity, urgency, certainty
+                if (alert1.severity !== alert2.severity) return false;
+                if (alert1.urgency !== alert2.urgency) return false;
+                if (alert1.certainty !== alert2.certainty) return false;
+                
+                // Must have same effective and expires times (within 1 minute)
+                const effectiveDiff = Math.abs(alert1.effective.getTime() - alert2.effective.getTime());
+                const expiresDiff = Math.abs(alert1.expires.getTime() - alert2.expires.getTime());
+                if (effectiveDiff > 60000 || expiresDiff > 60000) return false; // 1 minute tolerance
+                
+                // Must have same headline
+                if (alert1.headline !== alert2.headline) return false;
+                
+                // Must have same message type
+                if (alert1.messageType !== alert2.messageType) return false;
+                
+                // Must be sent within 5 minutes of each other
+                const sent1 = new Date(alert1.sent);
+                const sent2 = new Date(alert2.sent);
+                const sentDiff = Math.abs(sent1.getTime() - sent2.getTime());
+                if (sentDiff > 300000) return false; // 5 minutes tolerance
+                
+                return true;
+            }
+        }
+        
+        function mergeAlertGroup(alerts) {
+            if (alerts.length === 0) return null;
+            if (alerts.length === 1) return alerts[0];
+            
+            const baseAlert = alerts[0];
+            
+            // Merge all counties/areas
+            const allCounties = new Set();
+            alerts.forEach(alert => {
+                alert.counties.forEach(county => allCounties.add(county));
+            });
+            
+            // Create merged alert
+            const mergedAlert = {
+                ...baseAlert,
+                id: `merged-${Date.now()}-${Math.random()}`,
+                counties: Array.from(allCounties),
+                areas: Array.from(allCounties).join('; '),
+                // Keep the priority the same (it's based on event type, not area count)
+                priority: baseAlert.priority,
+                 estimatedPopulation: getEstimatedPopulation(baseAlert.description, Array.from(allCounties)),
+                // Note: geometry is kept from the first alert for simplicity
+                // In a more sophisticated system, you might want to merge geometries
+                mergedFrom: alerts.length,
+                originalAlerts: alerts.map(a => a.originalId)
+            };
+            
+            return mergedAlert;
+        }
+        
+        function getAlertPriority(event, description = '', parameters = {}) {
+            // Add null safety
+            if (!event) return 0.0;
+            
+            const eventLower = event.toLowerCase();
+            const descLower = (description || '').toLowerCase();
+            const params = parameters || {};
+            
+            // Check for alerts that should have zero intensity (excluded from OIS)
+            const zeroIntensityAlerts = [
+                'tornado watch',
+                'severe thunderstorm watch',
+                'heat',
+                'wind',
+                'tropical',
+                'cold',
+                'fire',
+                'flood warning',
+                'flood advisory',
+                'flood watch',
+                'coastal flood',
+                'lakeshore flood',
+                'river flood',
+                'urban flood',
+                'small stream flood'
+            ];
+            
+            // Special check to ensure flash flood alerts are NOT excluded
+            if (eventLower.includes('flash flood')) {
+                // Flash flood alerts should keep their priority, so skip the zero intensity check
+                // This will allow them to fall through to the normal priority calculation
+            } else {
+                // Check if this alert should have zero intensity
+                for (const zeroAlert of zeroIntensityAlerts) {
+                    if (eventLower.includes(zeroAlert)) {
+                        return 0.0;
+                    }
+                }
+            }
+            
+
+            
+            // Helper function to find priority from alertPriorities object
+            function findPriority(alertName) {
+                for (const category in alertPriorities) {
+                    for (const alert in alertPriorities[category]) {
+                        if (alertName.toLowerCase().includes(alert.toLowerCase())) {
+                            return alertPriorities[category][alert];
+                        }
+                    }
+                }
+                return null;
+            }
+            
+            // Special handling for tornado warnings with subcategories (do this BEFORE exact match)
+            if (eventLower.includes('tornado warning')) {
+                if (descLower.includes('particularly dangerous situation') || 
+                    descLower.includes('pds') ||
+                    descLower.includes('destructive tornado') ||
+                    descLower.includes('catastrophic damage')) {
+                    return alertPriorities["Tornado Warnings"]["PDS Tornado Warning"];
+                }
+                
+                if (descLower.includes('tornado observed') || 
+                    descLower.includes('confirmed tornado') ||
+                    descLower.includes('tornado on the ground') ||
+                    descLower.includes('tornado touchdown')) {
+                    return alertPriorities["Tornado Warnings"]["Observed Tornado Warning"];
+                }
+                
+                return alertPriorities["Tornado Warnings"]["Tornado Warning"];
+            }
+            
+            // Special handling for severe thunderstorm warnings with subcategories (BEFORE exact match)
+            if (eventLower.includes('severe thunderstorm warning')) {
+                // Parse wind speeds - be more specific about wind gusts
+                let maxWindSpeed = 0;
+                
+                // Look specifically for wind gust speeds
+                const windGustMatch = descLower.match(/(\d+)\s*(?:mph|miles per hour|miles\/hour).*gust/g);
+                if (windGustMatch) {
+                    const windSpeeds = windGustMatch.map(match => {
+                        const numMatch = match.match(/(\d+)/);
+                        return numMatch ? parseInt(numMatch[1]) : 0;
+                    }).filter(speed => speed > 0);
+                    if (windSpeeds.length > 0) {
+                        maxWindSpeed = Math.max(...windSpeeds);
+                    }
+                }
+                
+                // If no wind gusts found, look for "wind gusts to X mph" pattern
+                if (maxWindSpeed === 0) {
+                    const windGustToMatch = descLower.match(/wind gusts? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                    if (windGustToMatch) {
+                        maxWindSpeed = parseInt(windGustToMatch[1]);
+                    }
+                }
+                
+                // If still no wind gusts, look for "damaging winds to X mph" pattern
+                if (maxWindSpeed === 0) {
+                    const damagingWindMatch = descLower.match(/damaging winds? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                    if (damagingWindMatch) {
+                        maxWindSpeed = parseInt(damagingWindMatch[1]);
+                    }
+                }
+                
+                // Enhanced hail size extraction for priority calculation
+                let maxHailSize = 0;
+                
+                // Pattern 1: "Up to .75" or "Up to 1.5" format - but only if it's clearly about hail
+                const upToMatch = descLower.match(/hail.*up to (\d*\.?\d+)/i);
+                if (upToMatch) {
+                    const size = parseFloat(upToMatch[1]);
+                    if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                // Pattern 2: "hail up to X inches" format
+                const hailUpToMatch = descLower.match(/hail up to (\d*\.?\d+)\s*(?:inch|inches|in)/i);
+                if (hailUpToMatch) {
+                    const size = parseFloat(hailUpToMatch[1]);
+                    if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                // Pattern 3: "X inch hail" or "X inches" format
+                const hailMatch = descLower.match(/(\d*\.?\d+)\s*(?:inch|inches|in)/g);
+                if (hailMatch) {
+                    const hailSizes = hailMatch.map(match => {
+                        const numMatch = match.match(/(\d*\.?\d+)/);
+                        return numMatch ? parseFloat(numMatch[1]) : 0;
+                    }).filter(size => size > 0 && size <= 10); // Sanity check: hail shouldn't be > 10 inches
+                    if (hailSizes.length > 0) {
+                        maxHailSize = Math.max(maxHailSize, Math.max(...hailSizes));
+                    }
+                }
+                
+                // Pattern 4: "quarter size", "golf ball size", etc.
+                const sizeDescriptions = {
+                    'pea': 0.25,
+                    'marble': 0.5,
+                    'dime': 0.75,
+                    'penny': 0.75,
+                    'nickel': 0.88,
+                    'quarter': 1.0,
+                    'half dollar': 1.25,
+                    'walnut': 1.5,
+                    'ping pong': 1.5,
+                    'golf ball': 1.75,
+                    'hen egg': 2.0,
+                    'tennis ball': 2.5,
+                    'baseball': 2.75,
+                    'softball': 4.0,
+                    'grapefruit': 4.5
+                };
+                
+                for (const [description, size] of Object.entries(sizeDescriptions)) {
+                    if (descLower.includes(description)) {
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                // Use API parameter thunderstormDamageThreat if available
+                let damageThreat = '';
+                try {
+                    const raw = params.thunderstormDamageThreat || params.ThunderstormDamageThreat || params.THUNDERSTORMDAMAGETHREAT || params.thunderstorm_damagethreat;
+                    if (Array.isArray(raw) && raw.length > 0) {
+                        damageThreat = String(raw[0]).toUpperCase();
+                    } else if (typeof raw === 'string') {
+                        damageThreat = raw.toUpperCase();
+                    }
+                } catch (_) { /* no-op */ }
+
+                // PDS/Destructive Severe Thunderstorm Warning
+                if (damageThreat === 'DESTRUCTIVE' || maxWindSpeed >= 80 || maxHailSize >= 2.75 || 
+                    descLower.includes('particularly dangerous situation') || 
+                    descLower.includes('pds') || descLower.includes('destructive')) {
+                    return alertPriorities["Severe Thunderstorm Warnings"]["PDS Severe Thunderstorm Warning"];
+                }
+                
+                // Considerable Severe Thunderstorm Warning
+                if (damageThreat === 'CONSIDERABLE' || maxWindSpeed >= 70 || maxHailSize >= 1.75 || descLower.includes('considerable')) {
+                    return alertPriorities["Severe Thunderstorm Warnings"]["Considerable Severe Thunderstorm Warning"];
+                }
+                
+                return alertPriorities["Severe Thunderstorm Warnings"]["Severe Thunderstorm Warning"];
+            }
+            
+            // Try to find exact match after special handling for subcategories
+            const exactPriority = findPriority(event);
+            if (exactPriority !== null) {
+                return exactPriority;
+            }
+            
+            // Check Priority 0 alerts first (these should override other matches)
+            for (const alert in alertPriorities["Priority 0 Alerts"]) {
+                if (eventLower.includes(alert.toLowerCase())) {
+                    return alertPriorities["Priority 0 Alerts"][alert];
+                }
+            }
+            
+            // Try to find partial matches for other alert types
+            for (const category in alertPriorities) {
+                // Skip Priority 0 Alerts since we already checked them
+                if (category === "Priority 0 Alerts") continue;
+                
+                for (const alert in alertPriorities[category]) {
+                    if (eventLower.includes(alert.toLowerCase())) {
+                        return alertPriorities[category][alert];
+                    }
+                }
+            }
+            
+            // Default to zero intensity for unknown alerts
+            return 0.0;
+        }
+
+        function getAlertCSSClass(event, description = '') {
+            // Add null safety
+            if (!event) return 'other-alert';
+            
+            const eventLower = event.toLowerCase();
+            const descLower = (description || '').toLowerCase();
+            
+            // Tornado Emergency
+            if (eventLower.includes('tornado emergency')) return 'tornado-emergency';
+            
+            // Tornado Warnings - Check for specific types
+            if (eventLower.includes('tornado warning')) {
+                if (descLower.includes('particularly dangerous situation') || 
+                    descLower.includes('pds') ||
+                    descLower.includes('destructive tornado') ||
+                    descLower.includes('catastrophic damage')) {
+                    return 'pds-tornado-warning';
+                }
+                
+                if (descLower.includes('tornado observed') || 
+                    descLower.includes('confirmed tornado') ||
+                    descLower.includes('tornado on the ground') ||
+                    descLower.includes('tornado touchdown')) {
+                    return 'confirmed-tornado-warning';
+                }
+                
+                if (descLower.includes('radar indicated tornado') || 
+                    descLower.includes('radar indicated rotation') ||
+                    descLower.includes('rotation detected') ||
+                    descLower.includes('tornadic rotation')) {
+                    return 'radar-indicated-tornado-warning';
+                }
+                
+                return 'tornado-warning';
+            }
+            
+            // Severe Thunderstorm Warnings - Check for specific types
+            if (eventLower.includes('severe thunderstorm warning')) {
+                const windMatch = descLower.match(/(\d+)\s*(?:mph|miles per hour|miles\/hour)/g);
+                const windSpeeds = windMatch ? windMatch.map(match => parseInt(match)) : [];
+                const maxWindSpeed = windSpeeds.length > 0 ? Math.max(...windSpeeds) : 0;
+                
+                const hailMatch = descLower.match(/(\d+(?:\.\d+)?)\s*(?:inch|inches|in)/g);
+                const hailSizes = hailMatch ? hailMatch.map(match => parseFloat(match)) : [];
+                const maxHailSize = hailSizes.length > 0 ? Math.max(...hailSizes) : 0;
+                
+                if (maxWindSpeed >= 80 || maxHailSize >= 2.75) {
+                    return 'pds-severe-thunderstorm-warning';
+                }
+                
+                if (maxWindSpeed >= 70 || maxHailSize >= 1.75) {
+                    return 'considerable-severe-thunderstorm-warning';
+                }
+                
+                return 'severe-thunderstorm-warning';
+            }
+            
+            // Other alert types
+            if (eventLower.includes('flash flood emergency')) return 'flash-flood-emergency';
+            if (eventLower.includes('flash flood warning')) return 'flash-flood-warning';
+            if (eventLower.includes('tornado watch')) return 'tornado-watch';
+            if (eventLower.includes('severe thunderstorm watch')) return 'severe-thunderstorm-watch';
+            if (eventLower.includes('winter storm warning')) return 'winter-storm-warning';
+            if (eventLower.includes('blizzard warning')) return 'winter-storm-warning';
+            if (eventLower.includes('ice storm warning')) return 'winter-storm-warning';
+            if (eventLower.includes('hurricane warning')) return 'hurricane-warning';
+            if (eventLower.includes('tropical storm warning')) return 'tropical-storm-warning';
+            if (eventLower.includes('extreme wind warning')) return 'extreme-wind-warning';
+            
+            return 'other-alert';
+        }
+
+        function extractHazards(description) {
+            const hazards = [];
+            console.log('Extracting hazards from description:', description);
+            
+            // Look for the exact NWS format: "* Primary threats include..." followed by bullet points
+            const primaryThreatsMatch = description.match(/\* Primary threats include\.\.\.\s*\*([^*]+)/i);
+            
+            // If that doesn't work, try a more flexible pattern for the actual NWS format
+            if (!primaryThreatsMatch) {
+                const flexibleMatch = description.match(/\* Primary threats include[^*]*\*([^*]+)/i);
+                if (flexibleMatch) {
+                    console.log('Found primary threats with flexible pattern');
+                    const threatsSection = flexibleMatch[1];
+                    console.log('Found primary threats section:', threatsSection);
+                    
+                    // Split by bullet points and extract each threat
+                    const threatLines = threatsSection.split(/\*+/).filter(line => line.trim().length > 0);
+                    threatLines.forEach(line => {
+                        const trimmedLine = line.trim();
+                        if (trimmedLine.length > 0) {
+                            // Clean up the text and capitalize first letter
+                            const cleaned = trimmedLine.replace(/^\s*[-•]\s*/, '').trim();
+                            if (cleaned.length > 0) {
+                                const capitalized = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+                                hazards.push(capitalized);
+                            }
+                        }
+                    });
+                }
+            }
+            if (primaryThreatsMatch) {
+                const threatsSection = primaryThreatsMatch[1];
+                console.log('Found primary threats section:', threatsSection);
+                
+                // Split by bullet points and extract each threat
+                const threatLines = threatsSection.split(/\*+/).filter(line => line.trim().length > 0);
+                threatLines.forEach(line => {
+                    const trimmedLine = line.trim();
+                    if (trimmedLine.length > 0) {
+                        // Clean up the text and capitalize first letter
+                        const cleaned = trimmedLine.replace(/^\s*[-•]\s*/, '').trim();
+                        if (cleaned.length > 0) {
+                            const capitalized = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+                            hazards.push(capitalized);
+                        }
+                    }
+                });
+            } else {
+                // Try alternative but still specific patterns
+                const alternativePatterns = [
+                    /primary threats include\s*([^*]+)/i,
+                    /primary threats\s*([^*]+)/i
+                ];
+                
+                let foundThreats = false;
+                for (const pattern of alternativePatterns) {
+                    const match = description.match(pattern);
+                    if (match) {
+                        const threatsSection = match[1];
+                        console.log('Found alternative threats section:', threatsSection);
+                        
+                        // Only extract if it looks like a proper threats list
+                        if (threatsSection.includes('mph') || threatsSection.includes('hail') || threatsSection.includes('tornado')) {
+                            // Split by bullet points, semicolons, or newlines and extract threats
+                            const threatParts = threatsSection.split(/[;,\n\*]/).filter(part => part.trim().length > 0);
+                            threatParts.forEach(part => {
+                                const trimmedPart = part.trim();
+                                if (trimmedPart.length > 0) {
+                                    // Clean up and capitalize
+                                    const cleaned = trimmedPart.replace(/^\s*[-•]\s*/, '').trim();
+                                    if (cleaned.length > 0) {
+                                        const capitalized = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+                                        hazards.push(capitalized);
+                                    }
+                                }
+                            });
+                            foundThreats = true;
+                            break;
+                        }
+                    }
+                }
+                
+                if (!foundThreats) {
+                    console.log('No specific primary threats section found - NOT showing generic hazards to avoid misinformation');
+                }
+            }
+            
+            // CRITICAL: If we can't find specific threats, return empty array
+            // This prevents spreading misinformation with generic hazards
+            if (hazards.length === 0) {
+                console.log('No specific hazards found - returning empty array to prevent misinformation');
+                return [];
+            }
+            
+            console.log('Final hazards returned:', hazards);
+            return hazards;
+        }
+
+        function extractWarningHazards(description, eventType, parameters = {}) {
+            const hazards = [];
+            const descLower = description.toLowerCase();
+            const eventLower = eventType.toLowerCase();
+            
+            // For Tornado Warnings: Only extract hail sizes
+            if (eventLower.includes('tornado warning')) {
+                // Enhanced hail size extraction - handle multiple formats
+                let maxHailSize = 0;
+                
+                // Pattern 1: "Up to .75" or "Up to 1.5" format - but only if it's clearly about hail
+                const upToMatch = descLower.match(/hail.*up to (\d*\.?\d+)/i);
+                if (upToMatch) {
+                    const size = parseFloat(upToMatch[1]);
+                    if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                // Pattern 2: "hail up to X inches" format
+                const hailUpToMatch = descLower.match(/hail up to (\d*\.?\d+)\s*(?:inch|inches|in)/i);
+                if (hailUpToMatch) {
+                    const size = parseFloat(hailUpToMatch[1]);
+                    if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                // Pattern 3: "X inch hail" or "X inches" format
+                const hailMatch = descLower.match(/(\d*\.?\d+)\s*(?:inch|inches|in)/g);
+                if (hailMatch) {
+                    const hailSizes = hailMatch.map(match => {
+                        const numMatch = match.match(/(\d*\.?\d+)/);
+                        return numMatch ? parseFloat(numMatch[1]) : 0;
+                    }).filter(size => size > 0 && size <= 10); // Sanity check: hail shouldn't be > 10 inches
+                    if (hailSizes.length > 0) {
+                        maxHailSize = Math.max(maxHailSize, Math.max(...hailSizes));
+                    }
+                }
+                
+                // Pattern 4: "quarter size", "golf ball size", etc.
+                const sizeDescriptions = {
+                    'pea': 0.25,
+                    'marble': 0.5,
+                    'dime': 0.75,
+                    'penny': 0.75,
+                    'nickel': 0.88,
+                    'quarter': 1.0,
+                    'half dollar': 1.25,
+                    'walnut': 1.5,
+                    'ping pong': 1.5,
+                    'golf ball': 1.75,
+                    'hen egg': 2.0,
+                    'tennis ball': 2.5,
+                    'baseball': 2.75,
+                    'softball': 4.0,
+                    'grapefruit': 4.5
+                };
+                
+                for (const [description, size] of Object.entries(sizeDescriptions)) {
+                    if (descLower.includes(description)) {
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                if (maxHailSize > 0) {
+                    hazards.push(`Hail up to ${maxHailSize} inches`);
+                }
+                
+                // Check for tornado status in tornado warnings
+                if (descLower.includes('tornado observed') || descLower.includes('tornado confirmed')) {
+                    hazards.push('Tornado observed');
+                } else if (descLower.includes('radar indicated tornado')) {
+                    hazards.push('Radar indicated tornado');
+                } else if (descLower.includes('radar indicated rotation')) {
+                    hazards.push('Radar indicated rotation');
+                }
+            }
+            
+            // For Severe Thunderstorm Warnings: Extract wind, hail, and tornado possible
+            if (eventLower.includes('severe thunderstorm warning')) {
+                // Extract wind speeds
+                const windMatch = descLower.match(/(\d+)\s*(?:mph|miles per hour|miles\/hour)/g);
+                if (windMatch) {
+                    const windSpeeds = windMatch.map(match => parseInt(match));
+                    const maxWindSpeed = Math.max(...windSpeeds);
+                    hazards.push(`Wind gusts to ${maxWindSpeed} mph`);
+                }
+                
+                // Enhanced hail size extraction for severe thunderstorm warnings
+                let maxHailSize = 0;
+                
+                // Pattern 1: "Up to .75" or "Up to 1.5" format - but only if it's clearly about hail
+                const upToMatch = descLower.match(/hail.*up to (\d*\.?\d+)/i);
+                if (upToMatch) {
+                    const size = parseFloat(upToMatch[1]);
+                    if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                // Pattern 2: "hail up to X inches" format
+                const hailUpToMatch = descLower.match(/hail up to (\d*\.?\d+)\s*(?:inch|inches|in)/i);
+                if (hailUpToMatch) {
+                    const size = parseFloat(hailUpToMatch[1]);
+                    if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                // Pattern 3: "X inch hail" or "X inches" format
+                const hailMatch = descLower.match(/(\d*\.?\d+)\s*(?:inch|inches|in)/g);
+                if (hailMatch) {
+                    const hailSizes = hailMatch.map(match => {
+                        const numMatch = match.match(/(\d*\.?\d+)/);
+                        return numMatch ? parseFloat(numMatch[1]) : 0;
+                    }).filter(size => size > 0 && size <= 10); // Sanity check: hail shouldn't be > 10 inches
+                    if (hailSizes.length > 0) {
+                        maxHailSize = Math.max(maxHailSize, Math.max(...hailSizes));
+                    }
+                }
+                
+                // Pattern 4: "quarter size", "golf ball size", etc.
+                const sizeDescriptions = {
+                    'pea': 0.25,
+                    'marble': 0.5,
+                    'dime': 0.75,
+                    'penny': 0.75,
+                    'nickel': 0.88,
+                    'quarter': 1.0,
+                    'half dollar': 1.25,
+                    'walnut': 1.5,
+                    'ping pong': 1.5,
+                    'golf ball': 1.75,
+                    'hen egg': 2.0,
+                    'tennis ball': 2.5,
+                    'baseball': 2.75,
+                    'softball': 4.0,
+                    'grapefruit': 4.5
+                };
+                
+                for (const [description, size] of Object.entries(sizeDescriptions)) {
+                    if (descLower.includes(description)) {
+                        maxHailSize = Math.max(maxHailSize, size);
+                    }
+                }
+                
+                if (maxHailSize > 0) {
+                    hazards.push(`Hail up to ${maxHailSize} inches`);
+                }
+                
+                // Check for tornado possible/likely in severe thunderstorm warnings
+                // Prefer parameters.tornadoDetection if provided by API; fall back to description text
+                try {
+                    const p = parameters || {};
+                    // NWS JSON often uses parameters.tornadoDetection: ["POSSIBLE" | "OBSERVED" | ...]
+                    const tDetArr = (p.tornadoDetection || p.TornadoDetection || p.tornado_detection || p.TORNADODETECTION);
+                    const tDet = Array.isArray(tDetArr) && tDetArr.length > 0 ? String(tDetArr[0]).toUpperCase() : '';
+                    if (tDet === 'POSSIBLE') {
+                        hazards.push('Tornado possible');
+                    } else if (tDet === 'OBSERVED') {
+                        hazards.push('Tornado observed');
+                    }
+                } catch (_) { /* no-op */ }
+
+                if (!hazards.some(h => h.toLowerCase().includes('tornado'))) {
+                    if (descLower.includes('tornado') && descLower.includes('possible')) {
+                        hazards.push('Tornado possible');
+                    } else if (descLower.includes('tornado') && descLower.includes('likely')) {
+                        hazards.push('Tornado likely');
+                    }
+                }
+            }
+            
+            return hazards;
+        }
+
+        function formatTime(date) {
+            return date.toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZoneName: 'short'
+            });
+        }
+
+        function updateStatus(message, type = 'info') {
+            const statusText = document.getElementById('statusText');
+            const statusIndicator = document.getElementById('statusIndicator');
+            
+            statusText.textContent = message;
+            statusIndicator.className = `status-indicator status-${type}`;
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingScreen').style.display = 'none';
+        }
+
+        // Toggle Testing Section
+        function openTestSection() {
+            // Stop alert cycle if active while switching views
+            if (isCycleMode) {
+                stopAlertCycle();
+            }
+            const app = document.querySelector('.app-container');
+            const test = document.getElementById('testSection');
+            if (app && test) {
+                app.style.display = 'none';
+                test.style.display = 'flex';
+                // Ensure test map is initialized and sized correctly
+                ensureTestMap();
+                setTimeout(() => { if (testMap) { testMap.invalidateSize(); } }, 50);
+            }
+        }
+
+        function closeTestSection() {
+            const app = document.querySelector('.app-container');
+            const test = document.getElementById('testSection');
+            if (app && test) {
+                test.style.display = 'none';
+                app.style.display = 'flex';
+            }
+        }
+
+        // ===== Testing utilities (separate section) =====
+        function ensureTestMap() {
+            if (testMap) {
+                setTimeout(() => testMap.invalidateSize(), 50);
+                return;
+            }
+            const container = document.getElementById('testMapContainer');
+            if (!container) return;
+            testMap = L.map(container, { zoomControl: true }).setView([39.8283, -98.5795], 4);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                subdomains: 'abcd',
+                maxZoom: 18
+            }).addTo(testMap);
+            setTimeout(() => testMap.invalidateSize(), 0);
+        }
+
+        function startTestDraw() {
+            ensureTestMap();
+            if (!testMap) return;
+            isTestDrawMode = true;
+            testDrawPoints = [];
+            testGeometry = null;
+            updateStatus('Test draw mode: click to add points, double-click to finish.', 'info');
+            testMap.getContainer().style.cursor = 'crosshair';
+
+            if (testDrawLayer) {
+                testMap.removeLayer(testDrawLayer);
+                testDrawLayer = null;
+            }
+
+            testMap.doubleClickZoom.disable();
+            testMap.off('click', onTestMapClick);
+            testMap.off('dblclick', onTestMapDblClick);
+            testMap.on('click', onTestMapClick);
+            testMap.on('dblclick', onTestMapDblClick);
+        }
+
+        function onTestMapClick(e) {
+            if (!isTestDrawMode) return;
+            testDrawPoints.push([e.latlng.lng, e.latlng.lat]);
+            drawTestTempPolygon();
+        }
+
+        function onTestMapDblClick() {
+            if (!isTestDrawMode) return;
+            if (testDrawPoints.length < 3) {
+                updateStatus('Need at least 3 points to create a polygon.', 'warning');
+                return;
+            }
+            isTestDrawMode = false;
+            const ring = [...testDrawPoints, testDrawPoints[0]];
+            testGeometry = { type: 'Polygon', coordinates: [ring] };
+            updateStatus('Test polygon completed.', 'success');
+            if (testDrawLayer && testMap) {
+                testMap.removeLayer(testDrawLayer);
+                testDrawLayer = null;
+            }
+            if (testMap) {
+                testMap.getContainer().style.cursor = '';
+                testMap.doubleClickZoom.enable();
+            }
+        }
+
+        function drawTestTempPolygon() {
+            if (!testMap || testDrawPoints.length < 2) return;
+            const latlngs = testDrawPoints.map(([lng, lat]) => [lat, lng]);
+            if (testDrawLayer) {
+                testMap.removeLayer(testDrawLayer);
+            }
+            testDrawLayer = L.polygon(latlngs, { color: '#00bcd4', weight: 2, dashArray: '4,4' }).addTo(testMap);
+        }
+
+        function issueTestAlert() {
+            const eventSel = document.getElementById('testEvent');
+            const countiesInput = document.getElementById('testCounties');
+            const eventName = eventSel ? eventSel.value : 'Severe Thunderstorm Warning';
+            const counties = (countiesInput && countiesInput.value ? countiesInput.value : 'Test County A; Test County B')
+                .split(';').map(s => s.trim()).filter(Boolean);
+
+            const description = `Test ${eventName} for ${counties.join(', ')}.`;
+            const alert = {
+                id: `test-${Date.now()}-${Math.random()}`,
+                event: eventName,
+                headline: `${eventName} (Test)`,
+                description,
+                severity: 'Severe',
+                urgency: 'Immediate',
+                certainty: 'Likely',
+                effective: new Date(),
+                expires: new Date(Date.now() + 45 * 60000),
+                areas: counties.join('; '),
+                counties,
+                geometry: testGeometry || null,
+                color: getAlertColor(eventName, description),
+                priority: getAlertPriority(eventName, description, {}),
+                estimatedPopulation: getEstimatedPopulation(description, counties),
+                parameters: {}
+            };
+            testAlerts.push(alert);
+            displayAlerts();
+            updateStatus('Test alert added.', 'success');
+        }
+
+        function clearTestAlerts() {
+            testAlerts = [];
+            testGeometry = null;
+            if (testDrawLayer && testMap) {
+                testMap.removeLayer(testDrawLayer);
+                testDrawLayer = null;
+            }
+            displayAlerts();
+            updateStatus('Cleared test alerts.', 'warning');
+        }
+
+        function refreshAlerts() {
+            // Stop alert cycle if running
+            if (isCycleMode) {
+                stopAlertCycle();
+            }
+            
+            document.getElementById('loadingScreen').style.display = 'flex';
+            // Force the next successful load to push an OIS history point
+            forceOISOnNextUpdate = true;
+            loadAlerts();
+        }
+
+        function closeAlert() {
+            selectedAlert = null;
+            const mainTitle = document.getElementById('mainTitle');
+            mainTitle.textContent = 'Weather Alert System';
+            mainTitle.style.color = '#fff'; // Reset to white
+            document.getElementById('detailsPanel').innerHTML = '<div class="no-alert-selected">Select an alert to view details</div>';
+            document.getElementById('mapContainer').innerHTML = '<div class="no-alert-selected">Map will appear here when an alert is selected</div>';
+            
+            // Clear map
+            if (map) {
+                map.remove();
+                map = null;
+            }
+            alertLayer = null;
+            
+            // Clear selection
+            document.querySelectorAll('.alert-item').forEach(item => item.classList.remove('selected'));
+        }
+
+        async function testAPI() {
+            try {
+                updateStatus('Testing API connection...', 'info');
+                
+                const response = await fetch('https://api.weather.gov/alerts/active', {
+                    headers: {
+                        'Accept': 'application/geo+json',
+                        'User-Agent': 'WeatherAlertSystem/1.0'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    const alertCount = data.features ? data.features.length : 0;
+                    alert(`✅ API Test Successful!\n\nStatus: ${response.status}\nAlerts found: ${alertCount}\n\nAPI is working correctly.`);
+                    updateStatus('API test successful', 'success');
+                } else {
+                    alert(`❌ API Test Failed\n\nStatus: ${response.status}\nStatus Text: ${response.statusText}\n\nThis is why you're seeing sample data.`);
+                    updateStatus('API test failed', 'error');
+                }
+            } catch (error) {
+                alert(`❌ API Test Error\n\nError: ${error.message}\n\nThis is why you're seeing sample data.`);
+                updateStatus('API test error', 'error');
+            }
+        }
+
+        function getAllAlertsForOIS() {
+            // Include both real alerts and test alerts in OIS
+            return [...allAlerts, ...testAlerts];
+        }
+
+        function showIntensityScore() {
+            // Calculate total intensity score
+            const alertsForOIS = getAllAlertsForOIS();
+            const totalScore = alertsForOIS.reduce((sum, alert) => sum + getAlertOIS(alert), 0);
+            const roundedScore = Math.round(totalScore * 100) / 100; // Round to nearest hundredth
+            const category = getIntensityCategory(roundedScore);
+            
+            // Count excluded alerts
+            const excludedAlerts = alertsForOIS.filter(alert => (alert.priority || 0) === 0).length;
+            const includedAlerts = alertsForOIS.length - excludedAlerts;
+            
+            // Update last refreshed timestamp
+            updateLastRefreshed();
+            
+            // Generate graph data
+            const graphData = generateOISGraph();
+            
+            // Create modal content
+            const modalContent = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 10000; display: flex; justify-content: center; align-items: center;">
+                    <div style="background: #1a1a1a; border: 2px solid #333; border-radius: 15px; padding: 30px; max-width: 800px; width: 95%; max-height: 90vh; overflow-y: auto;">
+                        <div style="text-align: center; margin-bottom: 30px;">
+                            <h2 style="color: #ffd93d; margin-bottom: 20px; font-size: 2rem;">Overall Intensity Score</h2>
+                            <div style="font-size: 4rem; font-weight: bold; color: #ffd93d; margin-bottom: 10px;">${roundedScore}</div>
+                            <div style="font-size: 1.5rem; color: #ccc; margin-bottom: 20px;">${category}</div>
+                            <div style="color: #999; margin-bottom: 15px;">Last updated: ${new Date().toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true})}</div>
+                            <div style="color: #666; font-size: 0.9rem; margin-bottom: 30px;">
+                                Based on ${includedAlerts} alerts (${excludedAlerts} excluded from OIS)
+                            </div>
+                        </div>
+                        
+                        <div style="background: #2a2a2a; padding: 25px; border-radius: 8px; border: 1px solid #333; margin-bottom: 20px;">
+                            <h3 style="color: #ffd93d; margin-bottom: 20px; text-align: center;">OIS History (Last 3 Hours)</h3>
+                            <div style="background: #1a1a1a; padding: 20px; border-radius: 8px; margin-bottom: 15px;">
+                                ${graphData}
+                            </div>
+                            <div style="text-align: center; color: #ccc; font-size: 0.9rem;">
+                                Data points: ${oisHistory.length} | Updates every 15 minutes
+                            </div>
+                        </div>
+                        
+                        <div style="background: #2a2a2a; padding: 25px; border-radius: 8px; border: 1px solid #333; margin-bottom: 20px;">
+                            <h3 style="color: #ffd93d; margin-bottom: 20px; text-align: center;">OIS Scale</h3>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.9rem;">
+                                <div style="color: #9e9e9e; font-weight: 600;">1. Minimal: <10</div>
+                                <div style="color: #795548; font-weight: 600;">2. Low: 10-30</div>
+                                <div style="color: #ffc107; font-weight: 600;">3. Moderate: 30-100</div>
+                                <div style="color: #2196f3; font-weight: 600;">4. Active: 100-150</div>
+                                <div style="color: #9c27b0; font-weight: 600;">5. Intense: 150-200</div>
+                                <div style="color: #4caf50; font-weight: 600;">6. Significant: 200-250</div>
+                                <div style="color: #ffeb3b; font-weight: 600;">7. Very Intense: 250-300</div>
+                                <div style="color: #ff6b35; font-weight: 600;">8. Major: 300-400</div>
+                                <div style="color: #ff9800; font-weight: 600;">9. Extremely Active: 400-500</div>
+                                <div style="color: #ff6b6b; font-weight: 600;">10. Historic: 500+</div>
+                            </div>
+                        </div>
+                        
+                        <div style="text-align: center;">
+                            <button onclick="this.parentElement.parentElement.parentElement.remove()" style="background: #007bff; color: white; border: none; padding: 12px 24px; border-radius: 5px; cursor: pointer; font-size: 1rem; font-weight: 600;">Close</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Add modal to page
+            document.body.insertAdjacentHTML('beforeend', modalContent);
+        }
+
+        function updateOISHistory(force = false) {
+            // Calculate current OIS score from real alerts only (exclude test alerts from history)
+            const currentScore = allAlerts.reduce((sum, alert) => sum + getAlertOIS(alert), 0);
+            const roundedScore = Math.round(currentScore * 100) / 100;
+            
+            // Add to history with timestamp
+            const now = new Date();
+            // If not forced, avoid adding duplicate points within ~4 minutes to reduce noise
+            if (!force) {
+                const last = oisHistory[oisHistory.length - 1];
+                if (last && (now.getTime() - last.timestamp.getTime()) < (4 * 60 * 1000)) {
+                    return;
+                }
+            }
+            oisHistory.push({ score: roundedScore, timestamp: now, time: now.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', hour12: true}) });
+            
+            // Keep only last 3 hours of data
+            const threeHoursAgo = new Date(now.getTime() - (3 * 60 * 60 * 1000));
+            oisHistory = oisHistory.filter(entry => entry.timestamp > threeHoursAgo);
+            
+            console.log(`📊 OIS History updated: ${roundedScore} at ${now.toLocaleTimeString()}`);
+        }
+        
+        function generateOISGraph() {
+            if (oisHistory.length === 0) {
+                return '<div style="text-align: center; color: #666; padding: 40px;">No historical data available yet. Data will appear after the first few updates.</div>';
+            }
+
+            // Time window: last 3 hours
+            const now = new Date();
+            const windowStart = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+            const windowMs = now.getTime() - windowStart.getTime(); // 3 hours in ms
+
+            // Filter history to window
+            const inWindow = oisHistory.filter(p => p.timestamp >= windowStart);
+            if (inWindow.length === 0) {
+                return '<div style="text-align: center; color: #666; padding: 40px;">No historical data in the last 3 hours.</div>';
+            }
+
+            // Y-axis scaling (dynamic, rounds up based on magnitude)
+            const scores = inWindow.map(p => p.score);
+            let maxScore = Math.max(...scores);
+            let yStep = 20;
+            if (maxScore > 500) yStep = 200; else if (maxScore > 300) yStep = 100; else if (maxScore > 150) yStep = 50; else yStep = 20;
+            const roundUp = (value, step) => Math.ceil(value / step) * step;
+            const yMax = Math.max(roundUp(maxScore, yStep), yStep * 3);
+            const yMin = 0;
+            const yRange = Math.max(yMax - yMin, 1);
+
+            // SVG layout
+            const graphHeight = 220;
+            const graphWidth = 640;
+            const paddingLeft = 50;  // extra room for y labels
+            const paddingRight = 20;
+            const paddingTop = 20;
+            const paddingBottom = 30; // room for x labels
+
+            const innerWidth = graphWidth - paddingLeft - paddingRight;
+            const innerHeight = graphHeight - paddingTop - paddingBottom;
+
+            // Build SVG
+            let graphHTML = `
+                <div style="position: relative; width: 100%; height: ${graphHeight}px; margin: 20px 0;">
+                    <svg width="100%" height="${graphHeight}" viewBox="0 0 ${graphWidth} ${graphHeight}">
+                        <defs>
+                            <linearGradient id="lineGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" style="stop-color:#ffd93d;stop-opacity:1" />
+                                <stop offset="100%" style="stop-color:#ff6b35;stop-opacity:0.3" />
+                            </linearGradient>
+                        </defs>
+            `;
+
+            // Axes lines
+            const xAxisY = paddingTop + innerHeight;
+            graphHTML += `<line x1="${paddingLeft}" y1="${xAxisY}" x2="${paddingLeft + innerWidth}" y2="${xAxisY}" stroke="#444" stroke-width="1"/>`;
+            graphHTML += `<line x1="${paddingLeft}" y1="${paddingTop}" x2="${paddingLeft}" y2="${xAxisY}" stroke="#444" stroke-width="1"/>`;
+
+            // Y grid and labels
+            for (let v = 0; v <= yMax; v += yStep) {
+                const y = paddingTop + innerHeight - (v - yMin) / yRange * innerHeight;
+                graphHTML += `<line x1="${paddingLeft}" y1="${y}" x2="${paddingLeft + innerWidth}" y2="${y}" stroke="#333" stroke-width="1" opacity="0.3"/>`;
+                graphHTML += `<text x="${paddingLeft - 8}" y="${y + 4}" text-anchor="end" fill="#bbb" font-size="11">${v}</text>`;
+            }
+
+            // X ticks every 10 minutes labeled as negative minutes (e.g., -40m)
+            const tickEveryMs = 10 * 60 * 1000;
+            for (let t = windowStart.getTime(); t <= now.getTime(); t += tickEveryMs) {
+                const frac = (t - windowStart.getTime()) / windowMs;
+                const x = paddingLeft + frac * innerWidth;
+                graphHTML += `<line x1="${x}" y1="${xAxisY}" x2="${x}" y2="${xAxisY + 4}" stroke="#888" stroke-width="1"/>`;
+                const minsAgo = Math.round((t - now.getTime()) / 60000); // negative or zero
+                graphHTML += `<text x="${x}" y="${xAxisY + 16}" text-anchor="middle" fill="#bbb" font-size="10">${minsAgo}m</text>`;
+            }
+
+            // Data path (continuous line)
+            const toPoint = (p) => {
+                const frac = (p.timestamp.getTime() - windowStart.getTime()) / windowMs;
+                const x = paddingLeft + Math.max(0, Math.min(1, frac)) * innerWidth;
+                const y = paddingTop + innerHeight - (p.score - yMin) / yRange * innerHeight;
+                return { x, y };
+            };
+
+            if (inWindow.length > 0) {
+                const first = toPoint(inWindow[0]);
+                let d = `M ${first.x} ${first.y}`;
+                for (let i = 1; i < inWindow.length; i++) {
+                    const pt = toPoint(inWindow[i]);
+                    d += ` L ${pt.x} ${pt.y}`;
+                }
+                graphHTML += `<path d="${d}" stroke="url(#lineGradient)" stroke-width="3" fill="none"/>`;
+            }
+
+            // Axis titles
+            graphHTML += `
+                        <text x="${paddingLeft + innerWidth/2}" y="${graphHeight - 5}" text-anchor="middle" fill="#ccc" font-size="12">Time (last 3 hours, every 10m)</text>
+                        <text x="12" y="${paddingTop + innerHeight/2}" text-anchor="middle" fill="#ccc" font-size="12" transform="rotate(-90, 12, ${paddingTop + innerHeight/2})">OIS Score</text>
+                    </svg>
+                </div>
+            `;
+
+            return graphHTML;
+        }
+
+        function getIntensityCategory(score) {
+            if (score >= 500) return "Historic";
+            if (score >= 400) return "Extremely Active";
+            if (score >= 300) return "Major";
+            if (score >= 250) return "Very Intense";
+            if (score >= 200) return "Significant";
+            if (score >= 150) return "Intense";
+            if (score >= 100) return "Active";
+            if (score >= 30) return "Moderate";
+            if (score >= 10) return "Low";
+            return "Minimal";
+        }
+
+        function toggleAlertCycle() {
+            if (isCycleMode) {
+                stopAlertCycle();
+            } else {
+                startAlertCycle();
+            }
+        }
+
+        function startAlertCycle() {
+            if ([...allAlerts, ...testAlerts].length === 0) {
+                alert('No alerts available to cycle through.');
+                return;
+            }
+
+            isCycleMode = true;
+            currentCycleIndex = 0;
+            currentCycleFilter = '';
+            
+            // Show cycle filter
+            document.getElementById('cycleFilter').style.display = 'block';
+            
+            // Update button text and color
+            const cycleBtn = document.getElementById('cycleBtn');
+            cycleBtn.textContent = '⏹️ Stop Cycle';
+            cycleBtn.style.background = '#dc3545';
+            
+            // Initialize filtered alerts
+            updateCycleFilter();
+            
+            // Start cycling through alerts
+            cycleToNextAlert();
+            
+            // Set up interval for 5-second cycling
+            cycleInterval = setInterval(cycleToNextAlert, 5000);
+            
+            console.log('Alert cycle started');
+        }
+
+        function stopAlertCycle() {
+            isCycleMode = false;
+            
+            // Clear the interval
+            if (cycleInterval) {
+                clearInterval(cycleInterval);
+                cycleInterval = null;
+            }
+            
+            // Hide cycle filter
+            document.getElementById('cycleFilter').style.display = 'none';
+            
+            // Reset button text and color
+            const cycleBtn = document.getElementById('cycleBtn');
+            cycleBtn.textContent = '🔄 Alert Cycle';
+            cycleBtn.style.background = '#9c27b0';
+            
+            console.log('Alert cycle stopped');
+        }
+
+        function cycleToNextAlert() {
+            if (!isCycleMode || filteredAlerts.length === 0) return;
+            
+            // Get the current alert to cycle to
+            const alertToSelect = filteredAlerts[currentCycleIndex];
+            
+            if (alertToSelect) {
+                // Set the selected alert
+                selectedAlert = alertToSelect;
+                
+                // Update UI to show the selected alert
+                document.querySelectorAll('.alert-item').forEach(item => item.classList.remove('selected'));
+                
+                // Find and select the alert item in the DOM
+                const alertItems = document.querySelectorAll('.alert-item');
+                for (let item of alertItems) {
+                    if (item.onclick && item.onclick.toString().includes(alertToSelect.id)) {
+                        item.classList.add('selected');
+                        break;
+                    }
+                }
+                
+                // Update main title with subcategory and color
+                let displayTitle = alertToSelect.event;
+                
+                // For tornado warnings, check for specific types
+                if (alertToSelect.event.toLowerCase().includes('tornado warning')) {
+                    const descLower = alertToSelect.description.toLowerCase();
+                    if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                        displayTitle = 'PDS Tornado Warning';
+                    } else if (descLower.includes('tornado observed') || descLower.includes('confirmed tornado')) {
+                        displayTitle = 'Confirmed Tornado Warning';
+                    } else if (descLower.includes('radar indicated tornado') || descLower.includes('radar indicated rotation')) {
+                        displayTitle = 'Radar Indicated Tornado Warning';
+                    }
+                }
+                
+                // For severe thunderstorm warnings, check for specific types
+                if (alertToSelect.event.toLowerCase().includes('severe thunderstorm warning')) {
+                    const descLower = alertToSelect.description.toLowerCase();
+                    
+                    // Check for PDS first
+                    if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                        displayTitle = 'PDS Severe Thunderstorm Warning';
+                    } else {
+                        // Parse wind speeds - be more specific about wind gusts
+                        let maxWindSpeed = 0;
+                        
+                        // Look specifically for wind gust speeds
+                        const windGustMatch = descLower.match(/(\d+)\s*(?:mph|miles per hour|miles\/hour).*gust/g);
+                        if (windGustMatch) {
+                            const windSpeeds = windGustMatch.map(match => {
+                                const numMatch = match.match(/(\d+)/);
+                                return numMatch ? parseInt(numMatch[1]) : 0;
+                            }).filter(speed => speed > 0);
+                            if (windSpeeds.length > 0) {
+                                maxWindSpeed = Math.max(...windSpeeds);
+                            }
+                        }
+                        
+                        // If no wind gusts found, look for "wind gusts to X mph" pattern
+                        if (maxWindSpeed === 0) {
+                            const windGustToMatch = descLower.match(/wind gusts? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                            if (windGustToMatch) {
+                                maxWindSpeed = parseInt(windGustToMatch[1]);
+                            }
+                        }
+                        
+                        // If still no wind gusts, look for "damaging winds to X mph" pattern
+                        if (maxWindSpeed === 0) {
+                            const damagingWindMatch = descLower.match(/damaging winds? to (\d+)\s*(?:mph|miles per hour|miles\/hour)/i);
+                            if (damagingWindMatch) {
+                                maxWindSpeed = parseInt(damagingWindMatch[1]);
+                            }
+                        }
+                        
+                        // Enhanced hail size extraction
+                        let maxHailSize = 0;
+                        
+                        // Pattern 1: "Up to .75" or "Up to 1.5" format - but only if it's clearly about hail
+                        const upToMatch = descLower.match(/hail.*up to (\d*\.?\d+)/i);
+                        if (upToMatch) {
+                            const size = parseFloat(upToMatch[1]);
+                            if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                                maxHailSize = Math.max(maxHailSize, size);
+                            }
+                        }
+                        
+                        // Pattern 2: "hail up to X inches" format
+                        const hailUpToMatch = descLower.match(/hail up to (\d*\.?\d+)\s*(?:inch|inches|in)/i);
+                        if (hailUpToMatch) {
+                            const size = parseFloat(hailUpToMatch[1]);
+                            if (size > 0 && size <= 10) { // Sanity check: hail shouldn't be > 10 inches
+                                maxHailSize = Math.max(maxHailSize, size);
+                            }
+                        }
+                        
+                        // Pattern 3: "X inch hail" or "X inches" format
+                        const hailMatch = descLower.match(/(\d*\.?\d+)\s*(?:inch|inches|in)/g);
+                        if (hailMatch) {
+                            const hailSizes = hailMatch.map(match => {
+                                const numMatch = match.match(/(\d*\.?\d+)/);
+                                return numMatch ? parseFloat(numMatch[1]) : 0;
+                            }).filter(size => size > 0 && size <= 10); // Sanity check: hail shouldn't be > 10 inches
+                            if (hailSizes.length > 0) {
+                                maxHailSize = Math.max(maxHailSize, Math.max(...hailSizes));
+                            }
+                        }
+                        
+                        // Pattern 4: "quarter size", "golf ball size", etc.
+                        const sizeDescriptions = {
+                            'pea': 0.25,
+                            'marble': 0.5,
+                            'dime': 0.75,
+                            'penny': 0.75,
+                            'nickel': 0.88,
+                            'quarter': 1.0,
+                            'half dollar': 1.25,
+                            'walnut': 1.5,
+                            'ping pong': 1.5,
+                            'golf ball': 1.75,
+                            'hen egg': 2.0,
+                            'tennis ball': 2.5,
+                            'baseball': 2.75,
+                            'softball': 4.0,
+                            'grapefruit': 4.5
+                        };
+                        
+                        for (const [description, size] of Object.entries(sizeDescriptions)) {
+                            if (descLower.includes(description)) {
+                                maxHailSize = Math.max(maxHailSize, size);
+                            }
+                        }
+                        
+                        if (maxWindSpeed >= 80 || maxHailSize >= 2.75) {
+                            displayTitle = 'Destructive Severe Thunderstorm Warning';
+                        } else if (maxWindSpeed >= 70 || maxHailSize >= 1.75) {
+                            displayTitle = 'Considerable Severe Thunderstorm Warning';
+                        }
+                    }
+                }
+                
+                const mainTitle = document.getElementById('mainTitle');
+                mainTitle.textContent = displayTitle;
+                mainTitle.style.color = alertToSelect.color;
+                
+                // Update details panel
+                updateDetailsPanel(alertToSelect);
+                
+                // Update map
+                updateMap(alertToSelect);
+                
+                // Move to next alert for next cycle
+                currentCycleIndex = (currentCycleIndex + 1) % filteredAlerts.length;
+                
+                console.log(`Cycled to alert ${currentCycleIndex}/${filteredAlerts.length}: ${alertToSelect.event}`);
+            }
+        }
+
+        function checkForUpgrade(alert) {
+            // Check if this alert represents an upgrade in severity
+            const eventLower = alert.event.toLowerCase();
+            const descLower = alert.description.toLowerCase();
+            
+            // Check for tornado warning upgrades
+            if (eventLower.includes('tornado warning')) {
+                // Check if this is a PDS upgrade
+                if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                    return true;
+                }
+                // Check if this is a confirmed tornado upgrade
+                if (descLower.includes('tornado observed') || descLower.includes('confirmed tornado')) {
+                    return true;
+                }
+            }
+            
+            // Check for severe thunderstorm warning upgrades
+            if (eventLower.includes('severe thunderstorm warning')) {
+                // Check if this is a PDS upgrade
+                if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                    return true;
+                }
+                // Check for destructive or considerable upgrades
+                if (descLower.includes('destructive') || descLower.includes('considerable')) {
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+        
+        function isUpdate(alert) {
+            // Check if this appears to be a routine update rather than a new alert
+            const descLower = alert.description.toLowerCase();
+            
+            // Look for update indicators in the description
+            const updateKeywords = [
+                'update', 'updated', 'continuing', 'extended', 'renewed',
+                'reissued', 'renewal', 'extension', 'continuation'
+            ];
+            
+            return updateKeywords.some(keyword => descLower.includes(keyword));
+        }
+        
+        function showNewAlertNotification(newAlerts) {
+            // Create notification element
+            const notification = document.createElement('div');
+            
+            // Get the highest priority new alert for display
+            const topAlert = newAlerts.sort((a, b) => (b.priority || 0) - (a.priority || 0))[0];
+            
+            // Get alert color using the proper color function
+            const alertColor = getAlertColor(topAlert.event, topAlert.description);
+            
+            // Ensure we have a valid color (fallback to orange if needed)
+            const finalColor = alertColor || '#ff9800';
+            
+            // Format counties - if multiple, show first 2 + count
+            let countiesText = '';
+            if (topAlert.counties.length === 1) {
+                countiesText = topAlert.counties[0];
+            } else if (topAlert.counties.length === 2) {
+                countiesText = topAlert.counties.join(', ');
+            } else {
+                countiesText = `${topAlert.counties[0]}, ${topAlert.counties[1]} +${topAlert.counties.length - 2} more`;
+            }
+            
+            // Get display title with subcategories (same logic as displayAlerts)
+            let displayTitle = topAlert.event;
+            
+            // For tornado warnings, check for specific types
+            if (topAlert.event.toLowerCase().includes('tornado warning')) {
+                const descLower = topAlert.description.toLowerCase();
+                if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                    displayTitle = 'PDS Tornado Warning';
+                } else if (descLower.includes('tornado observed') || descLower.includes('confirmed tornado')) {
+                    displayTitle = 'Confirmed Tornado Warning';
+                } else if (descLower.includes('radar indicated tornado') || descLower.includes('radar indicated rotation')) {
+                    displayTitle = 'Radar Indicated Tornado Warning';
+                }
+            }
+            
+            // For severe thunderstorm warnings, check for specific types
+            if (topAlert.event.toLowerCase().includes('severe thunderstorm warning')) {
+                const descLower = topAlert.description.toLowerCase();
+                
+                // Check for PDS first
+                if (descLower.includes('particularly dangerous situation') || descLower.includes('pds')) {
+                    displayTitle = 'PDS Severe Thunderstorm Warning';
+                } else {
+                    // Parse wind speeds and hail sizes for subcategories
+                    let maxWindSpeed = 0;
+                    let maxHailSize = 0;
+                    
+                    // Wind speed extraction
+                    const windGustMatch = descLower.match(/(\d+)\s*(?:mph|miles per hour|miles\/hour).*gust/g);
+                    if (windGustMatch) {
+                        const windSpeeds = windGustMatch.map(match => {
+                            const numMatch = match.match(/(\d+)/);
+                            return numMatch ? parseInt(numMatch[1]) : 0;
+                        }).filter(speed => speed > 0);
+                        if (windSpeeds.length > 0) {
+                            maxWindSpeed = Math.max(...windSpeeds);
+                        }
+                    }
+                    
+                    // Hail size extraction
+                    const hailMatch = descLower.match(/(\d*\.?\d+)\s*(?:inch|inches|in)/g);
+                    if (hailMatch) {
+                        const hailSizes = hailMatch.map(match => {
+                            const numMatch = match.match(/(\d*\.?\d+)/);
+                            return numMatch ? parseFloat(numMatch[1]) : 0;
+                        }).filter(size => size > 0 && size <= 10);
+                        if (hailSizes.length > 0) {
+                            maxHailSize = Math.max(...hailSizes);
+                        }
+                    }
+                    
+                    if (maxWindSpeed >= 80 || maxHailSize >= 2.75) {
+                        displayTitle = 'Destructive Severe Thunderstorm Warning';
+                    } else if (maxWindSpeed >= 70 || maxHailSize >= 1.75) {
+                        displayTitle = 'Considerable Severe Thunderstorm Warning';
+                    }
+                }
+            }
+            
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: linear-gradient(135deg, ${finalColor} 0%, ${finalColor}dd 100%);
+                color: white;
+                padding: 15px 20px;
+                border-radius: 10px;
+                box-shadow: 0 4px 20px ${finalColor}66;
+                z-index: 10000;
+                font-weight: 600;
+                font-size: 1rem;
+                animation: slideInRight 0.5s ease-out;
+                border: 2px solid rgba(255, 255, 255, 0.2);
+                max-width: 400px;
+                min-width: 300px;
+            `;
+            
+            notification.innerHTML = `
+                <div style="font-size: 0.9rem; margin-bottom: 5px; opacity: 0.9;">${displayTitle}</div>
+                <div style="font-size: 0.85rem; opacity: 0.8;">${countiesText}</div>
+            `;
+            
+            // Add slide-in animation
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes slideInRight {
+                    from {
+                        transform: translateX(100%);
+                        opacity: 0;
+                    }
+                    to {
+                        transform: translateX(0);
+                        opacity: 1;
+                    }
+                }
+            `;
+            document.head.appendChild(style);
+            
+            // Add to page
+            document.body.appendChild(notification);
+            
+            // Remove after 4 seconds
+            setTimeout(() => {
+                notification.style.animation = 'slideOutRight 0.5s ease-in';
+                notification.style.transform = 'translateX(100%)';
+                setTimeout(() => {
+                    if (notification.parentNode) {
+                        notification.parentNode.removeChild(notification);
+                    }
+                }, 500);
+            }, 4000);
+        }
+
+        function updateCycleFilter() {
+            if (!isCycleMode) return;
+            
+            const filterSelect = document.getElementById('cycleFilterSelect');
+            currentCycleFilter = filterSelect.value.toLowerCase();
+            
+            // Filter alerts based on selection
+            if (currentCycleFilter === '' || currentCycleFilter === 'priority') {
+                // All alerts sorted by priority (highest first)
+                filteredAlerts = [...allAlerts, ...testAlerts].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+            } else {
+                // Filter by alert type
+                filteredAlerts = [...allAlerts, ...testAlerts].filter(alert => {
+                    const eventLower = alert.event.toLowerCase();
+                    if (currentCycleFilter === 'tornado warning') {
+                        return eventLower.includes('tornado warning');
+                    } else if (currentCycleFilter === 'severe thunderstorm warning') {
+                        return eventLower.includes('severe thunderstorm warning');
+                    } else if (currentCycleFilter === 'flash flood warning') {
+                        return eventLower.includes('flash flood warning');
+                    } else if (currentCycleFilter === 'tornado watch') {
+                        return eventLower.includes('tornado watch');
+                    } else if (currentCycleFilter === 'severe thunderstorm watch') {
+                        return eventLower.includes('severe thunderstorm watch');
+                    } else if (currentCycleFilter === 'winter') {
+                        return eventLower.includes('winter') || eventLower.includes('snow') || eventLower.includes('ice') || eventLower.includes('blizzard');
+                    } else if (currentCycleFilter === 'tropical') {
+                        return eventLower.includes('tropical') || eventLower.includes('hurricane') || eventLower.includes('typhoon');
+                    }
+                    return false;
+                }).sort((a, b) => (b.priority || 0) - (a.priority || 0));
+            }
+            
+            // Reset cycle index
+            currentCycleIndex = 0;
+            
+            console.log(`Cycle filter updated: ${filteredAlerts.length} alerts match "${currentCycleFilter || 'all'}"`);
+            
+            // If we have alerts, start cycling immediately
+            if (filteredAlerts.length > 0) {
+                cycleToNextAlert();
+            }
+        }
+    </script>
+</body>
+</html> 
